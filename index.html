@@ -161,6 +161,9 @@ table.xl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;f
 .prow{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .prow .av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.8rem;background:var(--soft);flex:none}
 .prow .nm{flex:1;font-weight:600;min-width:0}
+.prow .nm .pmail{display:block;width:100%;margin-top:4px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:0 8px;font-size:.8rem;font-weight:500}
+.prow .nm .pmail:focus{outline:2px solid var(--accent);outline-offset:1px}
+.addrow{flex-wrap:wrap}
 .prow .nm small{display:block;font-weight:500;color:var(--muted);font-size:.75rem}
 .prow.off{opacity:.6}
 .addrow{display:flex;gap:8px;margin-top:12px}
@@ -556,29 +559,50 @@ function vDettaglio(pref, pid){
 
 /* ---------- PDF del mese (stampa → "Salva come PDF") ---------- */
 function reportHtml(m){
-  const titolo = fMonth.format(parse(m + '-01'));
-  const pp = persPeriodo(m), S = pp.map(p => [p, statP(m, p.id)]);
-  const css = `body{font-family:Arial,Helvetica,sans-serif;font-size:10.5px;color:#111;margin:0}h1{font-size:18px;margin:0 0 2px}h2{font-size:14px;margin:0 0 4px}
-    p{margin:0 0 10px;color:#555}table{width:100%;border-collapse:collapse;margin-bottom:8px}th,td{border:1px solid #bbb;padding:3px 5px;text-align:right}
-    th{background:#e9efee;font-size:9.5px;text-transform:uppercase}th:first-child,td:first-child,td.l{text-align:left}tr.r td:first-child,tr.r td:nth-child(2){color:#c62828;font-weight:bold}
-    tr.r td{background:#fbeeee}tfoot td{font-weight:bold;background:#f2f2f2}.pg{page-break-before:always}@page{size:A4;margin:12mm}`;
-  let h = `<h1>Report orari – ${esc(titolo)}</h1><p>Riepilogo di tutti i dipendenti. Ore nel formato ore:minuti. In rosso domeniche e festivi.</p>
-    <table><thead><tr><th>Dipendente</th><th>Ore lavorate</th><th>Giorni lavorati</th><th>Media al giorno</th><th>Ore dom. e festivi</th><th>Ferie</th><th>Permessi</th><th>Ore permesso</th><th>Malattia</th><th>Libero</th></tr></thead><tbody>
-    ${S.map(([p, s]) => `<tr><td>${esc(p.nome)}</td><td>${hm(s.min)}</td><td>${s.gl}</td><td>${s.gl ? hm(s.min / s.gl) : '–'}</td><td>${hm(s.fmin)}</td><td>${s.F}</td><td>${s.P}</td><td>${s.pmin ? hm(s.pmin) : '–'}</td><td>${s.M}</td><td>${s.R}</td></tr>`).join('')}</tbody></table>`;
-  for(const [p, s] of S){
-    let rows = '';
+  const t = (e, u) => e || u ? (e || '?') + ' – ' + (u || '?') : '';
+  const dati = persPeriodo(m).map(p => {
+    const s = statP(m, p.id), righe = [];
     for(let i = 1; i <= daysIn(m); i++){
-      const d = `${m}-${pad(i)}`, r = rec(d, p.id), st = statoRec(r), o = oreRec(r);
-      const t = (e, u) => e || u ? `${e || '?'} – ${u || '?'}` : '';
-      rows += `<tr class="${rosso(d) ? 'r' : ''}"><td>${i}</td><td class="l">${wdShort(d)}${festa(d) ? ' · ' + esc(festa(d)) : ''}</td><td>${o || r?.me ? t(r?.me, r?.mu) : ''}</td><td>${o || r?.pe ? t(r?.pe, r?.pu) : ''}</td>
-        <td>${o ? hm(o) : ''}</td><td class="l">${st && st !== 'L' ? ST[st].nome + (st === 'P' && r.po ? ' (' + hm(r.po * 60) + ' h)' : '') : ''}</td><td class="l">${esc(r?.n || '')}</td></tr>`;
+      const d = m + '-' + pad(i), r = rec(d, p.id), st = statoRec(r), o = oreRec(r);
+      righe.push({ g: cap(wdShort(d)) + ' ' + i, festa: festa(d), rosso: rosso(d), ma: r ? t(r.me, r.mu) : '', po: r ? t(r.pe, r.pu) : '',
+        ore: o ? hm(o) : '', st: st === 'L' ? '' : st, perm: st === 'P' && r.po ? hm(r.po * 60) : '', nota: r?.n || '' });
     }
-    h += `<div class="pg"><h2>${esc(p.nome)} – ${esc(titolo)}</h2>
-      <p>Ore lavorate <b>${hm(s.min)}</b> in <b>${s.gl}</b> giorni · domeniche e festivi <b>${hm(s.fmin)}</b> · ferie <b>${s.F}</b> · permessi <b>${s.P}</b>${s.pmin ? ` (${hm(s.pmin)} h)` : ''} · malattia <b>${s.M}</b> · libero <b>${s.R}</b></p>
-      <table><thead><tr><th>Giorno</th><th></th><th>Mattina</th><th>Pomeriggio</th><th>Ore</th><th>Stato</th><th>Note</th></tr></thead><tbody>${rows}</tbody>
-      <tfoot><tr><td colspan="4">Totale</td><td>${hm(s.min)}</td><td colspan="2"></td></tr></tfoot></table></div>`;
-  }
-  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Report orari ${esc(titolo)}</title><style>${css}</style></head><body>${h}</body></html>`;
+    return { nome: p.nome, ore: hm(s.min), gl: s.gl, fest: hm(s.fmin), F: s.F, P: s.P, M: s.M, R: s.R, righe };
+  });
+  return paginaReport(fMonth.format(parse(m + '-01')), dati);
+}
+/* Pagina del report (uguale nell'app e in Orari.gs). dati = [{ nome, ore, gl, fest, F, P, M, R, righe: [{ g, festa, rosso, ma, po, ore, st, perm, nota }] }] */
+function paginaReport(titolo, dati) {
+  const e = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const zero = n => n ? n : '<span class="z">0</span>';
+  const css = '@page{size:A4;margin:12mm}body{font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#1a1a1a;margin:0}'
+    + 'h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:0 0 8px}p.sub{margin:0 0 14px;color:#666;font-size:11px}'
+    + 'table{width:100%;border-collapse:collapse}th{background:#123c3a;color:#fff;font-size:11px;padding:6px 8px;text-align:left}'
+    + 'td{padding:5px 8px;border-bottom:1px solid #ddd;text-align:left}td.n,th.n{text-align:right}tr.tot td{font-weight:bold;border-top:2px solid #123c3a;border-bottom:0}'
+    + 'tr.r td.g{color:#c62828;font-weight:bold}tr.r td{background:#fdf1f1}.z{color:#bbb}.st{font-weight:bold;letter-spacing:.03em}'
+    + '.F{color:#188046}.P{color:#b26b00}.M{color:#8e44ad}.R{color:#888}.fs{color:#c62828;font-size:10px}'
+    + '.box{display:inline-block;border:1px solid #ccc;border-radius:6px;padding:6px 12px;margin:0 6px 12px 0;text-align:center}.box b{display:block;font-size:17px}.box span{font-size:10px;color:#666}'
+    + '.pg{page-break-before:always}';
+  let h = '<h1>Orari – ' + e(titolo) + '</h1><p class="sub">Ore nel formato ore:minuti (es. 7:30 = sette ore e mezza).</p>'
+    + '<table><tr><th>Dipendente</th><th class="n">Ore lavorate</th><th class="n">Giorni lavorati</th><th class="n">Ore dom. e festivi</th><th class="n">Ferie</th><th class="n">Permessi</th><th class="n">Malattia</th><th class="n">Libero</th></tr>'
+    + dati.map(x => '<tr><td><b>' + e(x.nome) + '</b></td><td class="n"><b>' + x.ore + '</b></td><td class="n">' + x.gl + '</td><td class="n">' + x.fest + '</td><td class="n">' + zero(x.F)
+      + '</td><td class="n">' + zero(x.P) + '</td><td class="n">' + zero(x.M) + '</td><td class="n">' + zero(x.R) + '</td></tr>').join('') + '</table>'
+    + '<p class="sub" style="margin-top:10px">Ferie, permessi, malattia e libero sono in giorni. Nelle pagine seguenti gli orari di ogni dipendente giorno per giorno.</p>';
+  const NOMI = { F: 'FERIE', R: 'LIBERO', M: 'MALATTIA' };
+  dati.forEach(x => {
+    const box = (v, l) => '<div class="box"><b>' + v + '</b><span>' + l + '</span></div>';
+    h += '<div class="pg"><h2>' + e(x.nome) + ' – ' + e(titolo) + '</h2>'
+      + box(x.ore, 'ore lavorate') + box(x.gl, 'giorni lavorati') + box(x.F, 'ferie') + box(x.P, 'permessi') + box(x.M, 'malattia') + box(x.R, 'libero')
+      + '<table><tr><th>Giorno</th><th>Mattina</th><th>Pomeriggio</th><th class="n">Ore</th><th>Note</th></tr>'
+      + x.righe.map(r => {
+        const orari = NOMI[r.st] ? '<td colspan="2" class="st ' + r.st + '">' + NOMI[r.st] + '</td>' : '<td>' + r.ma + '</td><td>' + r.po + '</td>';
+        const nota = (r.st === 'P' ? '<span class="st P">PERMESSO' + (r.perm ? ' ' + r.perm + ' h' : '') + '</span>' + (r.nota ? ' – ' : '') : '') + e(r.nota);
+        return '<tr' + (r.rosso ? ' class="r"' : '') + '><td class="g">' + e(r.g) + (r.festa ? ' <span class="fs">' + e(r.festa) + '</span>' : '') + '</td>' + orari
+          + '<td class="n"><b>' + r.ore + '</b></td><td>' + nota + '</td></tr>';
+      }).join('')
+      + '<tr class="tot"><td colspan="3">Totale del mese</td><td class="n">' + x.ore + '</td><td></td></tr></table></div>';
+  });
+  return '<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Orari ' + e(titolo) + '</title><style>' + css + '</style></head><body>' + h + '</body></html>';
 }
 function stampaPdf(m){
   const f = document.createElement('iframe');
@@ -593,14 +617,15 @@ function stampaPdf(m){
 function vPers(){
   const conDati = id => Object.values(G).some(g => g.r && g.r[id]);
   const row = p => `<div class="prow ${p.attivo === false ? 'off' : ''}"><span class="av">${esc(sigla(p.nome))}</span>
-    <span class="nm">${esc(p.nome)}${p.attivo === false ? '<small>Tolto: resta nei mesi in cui ha lavorato</small>' : ''}</span>
+    <span class="nm">${esc(p.nome)}${p.attivo === false ? '<small>Tolto: resta nei mesi in cui ha lavorato</small>' : ''}
+      <input class="pmail" type="email" data-mail="${esc(p.id)}" value="${esc(p.email || '')}" placeholder="Email (per il suo accesso, più avanti)" autocomplete="off" aria-label="Email di ${esc(p.nome)}"></span>
     <button class="btn ghost sm2" type="button" data-ren="${esc(p.id)}">Rinomina</button>
     ${p.attivo === false ? `<button class="btn ghost sm2" type="button" data-on="${esc(p.id)}">Rimetti</button>` : `<button class="btn danger sm2" type="button" data-del="${esc(p.id)}" data-has="${conDati(p.id) ? 1 : ''}">Togli</button>`}</div>`;
   const on = persOrd().filter(p => p.attivo !== false), off = persOrd().filter(p => p.attivo === false);
   return `<div class="sec">Dipendenti (${on.length})</div><div class="plist">${on.map(row).join('') || '<div class="empty">Nessun dipendente.</div>'}</div>
-    <form class="addrow" id="addForm"><input id="addName" placeholder="Nome e cognome" autocomplete="off" aria-label="Nuovo dipendente"><button class="btn" type="submit">Aggiungi</button></form>
+    <form class="addrow" id="addForm"><input id="addName" placeholder="Nome e cognome" autocomplete="off" aria-label="Nuovo dipendente"><input id="addMail" type="email" placeholder="Email (facoltativa)" autocomplete="off" aria-label="Email del nuovo dipendente"><button class="btn" type="submit">Aggiungi</button></form>
     ${off.length ? `<div class="sec">Tolti</div><div class="plist">${off.map(row).join('')}</div>` : ''}
-    <p class="hint">Chi viene tolto non compare più nel foglio del giorno, ma i suoi orari restano nel riepilogo e nei report dei mesi in cui ha lavorato.</p>`;
+    <p class="hint">Per ora entrano nell'app solo i 3 account dei titolari. Le email dei dipendenti servono per la loro sezione con il calendario degli orari, che faremo più avanti.<br>Chi viene tolto non compare più nel foglio del giorno, ma i suoi orari restano nel riepilogo e nei report dei mesi in cui ha lavorato.</p>`;
 }
 function legaPers(){
   const V = $('view');
@@ -610,9 +635,17 @@ function legaPers(){
     if(!nome) return;
     if(PERS.some(p => p.nome.toLowerCase() === nome.toLowerCase())) return toast('C\'è già');
     let id = slug(nome) || 'persona'; while(PERS.some(p => p.id === id)) id += '-' + Math.random().toString(36).slice(2, 5);
-    try{ await backend.savePers(id, { nome, attivo: true, ordine: Math.max(0, ...PERS.map(p => p.ordine ?? 0)) + 1 }); toast('Aggiunto ' + nome); }
+    const email = $('addMail').value.trim().toLowerCase();
+    if(email && !/^[^@s]+@[^@s]+.[^@s]+$/.test(email)) return toast('Email non valida');
+    try{ await backend.savePers(id, { nome, ...(email ? { email } : {}), attivo: true, ordine: Math.max(0, ...PERS.map(p => p.ordine ?? 0)) + 1 }); toast('Aggiunto ' + nome); }
     catch(err){ toast('Non salvato: ' + err.message); }
   };
+  V.querySelectorAll('[data-mail]').forEach(i => i.onchange = async () => {
+    const p = PERS.find(x => x.id === i.dataset.mail), email = i.value.trim().toLowerCase();
+    if(email && !/^[^@s]+@[^@s]+.[^@s]+$/.test(email)){ toast('Email non valida'); return; }
+    const { email: _, ...resto } = p;
+    try{ await backend.savePers(p.id, email ? { ...resto, email } : resto); toast(email ? 'Email salvata' : 'Email tolta'); }catch(err){ toast('Non salvato: ' + err.message); }
+  });
   V.querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
     const p = PERS.find(x => x.id === b.dataset.ren); const n = prompt('Nuovo nome', p.nome); if(!n || !n.trim()) return;
     try{ await backend.savePers(p.id, { ...p, nome: n.trim() }); }catch(err){ toast('Non salvato: ' + err.message); }
