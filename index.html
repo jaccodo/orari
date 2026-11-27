@@ -202,6 +202,28 @@ dialog::backdrop{background:rgba(5,12,11,.5)}
 .btn.danger{background:transparent;color:var(--bad);border-color:transparent;padding:0 6px}
 .btn.sm2{height:36px;padding:0 12px;font-size:.85rem}
 
+/* turni, orari standard, modifiche */
+:root{--tM:#4f8fd0;--tP:#df8526}
+@media (prefers-color-scheme: dark){:root{--tM:#8cbcf0;--tP:#f0a85f}}
+.c .b.mod{outline:2px dashed var(--fg);outline-offset:-1px}
+.tlist{display:flex;flex-direction:column;gap:6px}
+.trow{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.trow[data-mod]{cursor:pointer}
+.trow[data-mod]:hover{background:var(--soft)}
+.trow.io{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.trow .tn{flex:1;min-width:0}
+.trow .tn b{display:block}
+.trow .tn span{font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.trow .tn small{display:block;color:var(--note);font-size:.75rem;font-weight:600}
+.tag{font-size:.68rem;font-weight:700;border-radius:6px;padding:3px 6px;color:#fff;flex:none;min-width:52px;text-align:center}
+.mgrp{margin-bottom:14px}
+.mgrp h4{margin:0 0 6px 2px;font-size:.88rem;text-transform:capitalize}
+.mgrp h4.dom{color:var(--hol)}
+.ph .domt{color:var(--hol)}
+.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:.8rem;font-weight:700;color:var(--muted)}
+.fld input,.fld select{height:42px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:0 10px;font-size:.95rem;color:var(--fg)}
+.stdbar{display:flex;gap:8px;justify-content:space-between;align-items:center;margin:10px 0}
+.stdbar select{height:44px;border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:0 10px;color:var(--fg)}
 .gate{position:fixed;inset:0;z-index:30;background:var(--band);color:var(--band-fg);display:grid;place-items:center;padding:24px;text-align:center}
 .gate > div{max-width:380px}
 .gate h2{font-family:var(--f-display);font-size:1.7rem;margin:0 0 8px}
@@ -219,11 +241,7 @@ dialog::backdrop{background:rgba(5,12,11,.5)}
       <h1>Orari</h1>
       <button class="acct" id="acct" type="button" aria-label="Account">?</button>
     </div>
-    <nav class="tabs" role="tablist">
-      <button class="tab" role="tab" data-tab="cal" aria-selected="true">Calendario</button>
-      <button class="tab" role="tab" data-tab="riep" aria-selected="false">Riepilogo</button>
-      <button class="tab" role="tab" data-tab="pers" aria-selected="false">Dipendenti</button>
-    </nav>
+    <nav class="tabs" role="tablist" id="tabs"></nav>
   </div>
   <div class="menu" id="menu" hidden>
     <p id="menuEmail"></p>
@@ -252,6 +270,7 @@ dialog::backdrop{background:rgba(5,12,11,.5)}
       <button class="icon-btn" type="button" id="dNext" aria-label="Giorno dopo">›</button>
     </div>
     <div class="copy">
+      <button type="button" id="cpTurni">Copia dai turni</button>
       <button type="button" id="cpIeri">Copia da ieri</button>
       <button type="button" id="cpSett">Copia da 7 giorni prima</button>
     </div>
@@ -266,17 +285,48 @@ dialog::backdrop{background:rgba(5,12,11,.5)}
   </form>
 </dialog>
 
+<!-- Turni di un giorno (tutti lo vedono; i titolari possono cambiare l'orario di quel giorno) -->
+<dialog id="dlgT">
+  <div class="sheet">
+    <div class="sh-top">
+      <button class="icon-btn" type="button" id="tPrev" aria-label="Giorno prima">‹</button>
+      <h2 id="tTitle"></h2>
+      <button class="icon-btn" type="button" id="tNext" aria-label="Giorno dopo">›</button>
+    </div>
+    <div id="tBody"></div>
+    <div class="actions"><span></span><button class="btn" type="button" id="tClose">Chiudi</button></div>
+  </div>
+</dialog>
+
+<!-- Modifica dell'orario di un giorno (solo titolari) -->
+<dialog id="dlgM">
+  <form class="sheet" id="mForm" novalidate>
+    <div class="sh-top"><h2 style="flex:1">Modifica orario</h2></div>
+    <label class="fld">Giorno<input type="date" id="mData"></label>
+    <label class="fld">Dipendente<select id="mPers"></select></label>
+    <p class="hint" id="mPrima" style="margin:0 2px 8px"></p>
+    <div class="pers" id="mBox"></div>
+    <div class="actions">
+      <button class="btn danger" type="button" id="mDel">Togli modifica</button>
+      <div class="r">
+        <button class="btn ghost" type="button" id="mCancel">Annulla</button>
+        <button class="btn" type="submit">Salva</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
 <div class="gate" id="gate">
   <div id="gate-loading"><h2>Orari</h2><p id="gate-loading-msg">Apro l'app…</p></div>
   <div id="gate-login" hidden>
     <h2>Orari</h2>
-    <p>Accedi con il tuo account Google per segnare gli orari dei dipendenti.</p>
+    <p>Accedi con il tuo account Google per vedere i turni.</p>
     <button class="btn" id="loginBtn" type="button">Accedi con Google</button>
     <p class="err" id="gate-login-err" hidden></p>
   </div>
   <div id="gate-denied" hidden>
     <h2>Accesso non abilitato</h2>
-    <p>L'account <b id="gate-email"></b> non è tra quelli abilitati. Entra con un altro account.</p>
+    <p>L'account <b id="gate-email"></b> non è tra quelli abilitati. Se lavori qui, chiedi ai titolari di mettere questa email nella scheda Dipendenti, oppure entra con un altro account.</p>
     <button class="btn" id="switchBtn" type="button">Usa un altro account</button>
   </div>
   <div id="gate-error" hidden>
@@ -357,9 +407,13 @@ const rosso = d => domenica(d) || !!festa(d);
 // G: { 'AAAA-MM-GG': { r: { idPersona: { s, me, mu, pe, pu, po, n } } } }
 //   s = stato (L R F P M; vuoto = lavoro se ci sono orari), me/mu = mattina entrata/uscita, pe/pu = pomeriggio, po = ore di permesso, n = nota
 // PERS: [{ id, nome, attivo, ordine }]
-let G = {}, PERS = [], me = null, backend = null;
-let tab = sessionStorage.getItem('orari-tab') || 'cal', lvl = 'm', cur = TODAY().slice(0, 7), cy = +cur.slice(0, 4), selP = null;
+// STD: orari standard della settimana { idPersona: { '0'..'6' (0 = domenica): { me, mu, pe, pu } oppure { s:'R' } } }
+// MOD: modifiche di un solo giorno { 'AAAA-MM-GG_idPersona': { data, pid, s?, me, mu, pe, pu, n } }
+// ruolo: 'tit' = titolare (vede e cambia tutto), 'dip' = dipendente (vede solo Turni e Modifiche); mioPid = il dipendente che ha fatto l'accesso
+let G = {}, PERS = [], STD = {}, MOD = {}, me = null, backend = null, ruolo = 'tit', mioPid = null;
+let tab = sessionStorage.getItem('orari-tab') || 'turni', lvl = 'm', cur = TODAY().slice(0, 7), cy = +cur.slice(0, 4), selP = null;
 const DEMO = new URLSearchParams(location.search).has('prova');
+const tit = () => ruolo === 'tit';
 
 const rec = (d, pid) => G[d]?.r?.[pid] || null;
 const oreRec = r => !r || SENZA_ORE.has(r.s) ? 0 : dur(r.me, r.mu) + dur(r.pe, r.pu);
@@ -407,7 +461,7 @@ $('plbl').onclick = () => lvl === 'yy' ? zoomIn() : zoomOut();
 $('prev').onclick = () => sposta(-1);
 $('next').onclick = () => sposta(1);
 $('oggi').onclick = () => { lvl = 'm'; cur = TODAY().slice(0, 7); cy = +cur.slice(0, 4); render(); };
-addEventListener('wheel', e => { if(!e.ctrlKey || document.querySelector('dialog[open]') || tab === 'pers') return; e.preventDefault(); e.deltaY > 0 ? zoomOut() : zoomIn(); }, { passive:false });
+addEventListener('wheel', e => { if(!e.ctrlKey || document.querySelector('dialog[open]') || SENZA_PERIODO.has(tab)) return; e.preventDefault(); e.deltaY > 0 ? zoomOut() : zoomIn(); }, { passive:false });
 {
   let d0 = 0, x0 = null, y0 = null, fatto = false;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
@@ -418,14 +472,14 @@ addEventListener('wheel', e => { if(!e.ctrlKey || document.querySelector('dialog
     else if(e.touches.length === 1){ x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }
   }, { passive:true });
   main.addEventListener('touchmove', e => {
-    if(tab === 'pers') return;
+    if(SENZA_PERIODO.has(tab)) return;
     if(e.touches.length === 2 && d0 && !fatto){
       const r = dist(e.touches) / d0;
       if(r < .75){ fatto = true; zoomOut(); } else if(r > 1.33){ fatto = true; zoomIn(); }
     }
   }, { passive:true });
   main.addEventListener('touchend', e => {
-    if(tab !== 'pers' && x0 != null && !fatto && e.changedTouches.length === 1 && !e.target.closest('.sheetwrap,.pchips')){
+    if(!SENZA_PERIODO.has(tab) && x0 != null && !fatto && e.changedTouches.length === 1 && !e.target.closest('.sheetwrap,.pchips')){
       const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
       if(Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) sposta(dx < 0 ? 1 : -1);
     }
@@ -433,25 +487,37 @@ addEventListener('wheel', e => { if(!e.ctrlKey || document.querySelector('dialog
   });
 }
 
-/* ---------- schede ---------- */
-function setTab(t){
-  tab = t; sessionStorage.setItem('orari-tab', t);
-  document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', String(x.dataset.tab === t)));
-  render();
+/* ---------- schede (i dipendenti vedono solo Turni e Modifiche) ---------- */
+const SCHEDE = [['turni', 'Turni'], ['cal', 'Presenze'], ['riep', 'Riepilogo'], ['std', 'Orari standard'], ['mod', 'Modifiche'], ['pers', 'Dipendenti']];
+const SCHEDE_DIP = ['turni', 'mod'];
+const SENZA_PERIODO = new Set(['std', 'mod', 'pers']);   // schede senza mese/anno in alto
+function disegnaSchede(){
+  const mie = SCHEDE.filter(([id]) => tit() || SCHEDE_DIP.includes(id));
+  if(!mie.some(([id]) => id === tab)) tab = 'turni';
+  $('tabs').innerHTML = mie.map(([id, nome]) => `<button class="tab" role="tab" data-tab="${id}" aria-selected="${id === tab}">${nome}</button>`).join('');
+  $('tabs').querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  $('tabs').querySelectorAll('.tab').forEach(b => b.onclick = () => { selP = null; tab = b.dataset.tab; sessionStorage.setItem('orari-tab', tab); render(); });
 }
-document.querySelectorAll('.tab').forEach(b => b.onclick = () => { selP = null; setTab(b.dataset.tab); });
 
 function render(){
   if(!me) return;
   document.querySelectorAll('.tab').forEach(x => x.setAttribute('aria-selected', String(x.dataset.tab === tab)));
-  $('pbar').hidden = tab === 'pers';
+  $('tabs').querySelector('[aria-selected="true"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  $('pbar').hidden = SENZA_PERIODO.has(tab);
   const p = $('plbl');
   p.textContent = etichetta();
   p.title = lvl === 'm' ? "Tocca per vedere l'anno" : lvl === 'y' ? 'Tocca per vedere tutti gli anni' : "Tocca per tornare all'anno";
   $('prev').style.visibility = $('next').style.visibility = lvl === 'yy' ? 'hidden' : '';
   const pref = lvl === 'm' ? cur : lvl === 'y' ? String(cy) : '';
-  $('view').innerHTML = tab === 'cal' ? vCal() : tab === 'riep' ? vRiep(pref) : vPers();
+  const viste = { turni: vTurni, cal: vCal, riep: () => vRiep(pref), std: vStd, mod: vMod, pers: vPers };
+  $('view').innerHTML = viste[tab]();
   const V = $('view');
+  V.querySelectorAll('[data-tday]').forEach(el => el.onclick = () => apriTurni(el.dataset.tday));
+  V.querySelectorAll('[data-solo]').forEach(el => el.onclick = () => { soloIo = el.dataset.solo === '1'; render(); });
+  V.querySelectorAll('[data-mod]').forEach(el => el.onclick = () => { const m = MOD[el.dataset.mod]; apriMod(m.data, m.pid); });
+  V.querySelectorAll('[data-newmod]').forEach(el => el.onclick = () => apriMod(TODAY(), null));
+  V.querySelectorAll('[data-passate]').forEach(el => el.onclick = () => { modPassate = !modPassate; render(); });
+  if(tab === 'std') legaStd();
   V.querySelectorAll('[data-day]').forEach(el => {
     el.onclick = () => apri(el.dataset.day);
     el.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); apri(el.dataset.day); } };
@@ -747,6 +813,210 @@ $('dDel').onclick = async () => {
 };
 $('dlg').addEventListener('click', e => { if(e.target === $('dlg')) $('dlg').close(); });
 
+/* ---------- turni: orari standard della settimana + modifiche di un giorno (li vedono anche i dipendenti) ---------- */
+const GIORNI = [1, 2, 3, 4, 5, 6, 0];   // ordine nella settimana (0 = domenica)
+const NOMI_G = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
+const TIPI = {
+  M:  { nome: 'Mattina', corto: 'Mattina', col: 'var(--tM)' },
+  P:  { nome: 'Pomeriggio', corto: 'Pomer.', col: 'var(--tP)' },
+  MP: { nome: 'Mattina e pomeriggio', corto: 'M + P', col: 'var(--sL)' },
+  R:  { nome: 'Riposo', corto: 'Riposo', col: 'var(--sR)' },
+};
+// Turno di una persona in un giorno: la modifica di quel giorno se c'è, altrimenti l'orario standard di quel giorno della settimana.
+function turnoDi(d, pid){
+  const m = MOD[d + '_' + pid]; if(m) return { ...m, mod: true };
+  const s = STD[pid]?.[parse(d).getDay()]; return s ? { ...s } : null;
+}
+// Turno a metà: entrata senza uscita o il contrario.
+const incompleto = t => !!t && t.s !== 'R' && (!t.me !== !t.mu || !t.pe !== !t.pu);
+const tipoT = t => !t ? '' : t.s === 'R' ? 'R' : (t.me || t.mu) && (t.pe || t.pu) ? 'MP' : (t.me || t.mu) ? 'M' : (t.pe || t.pu) ? 'P' : '';
+const fascia = (e, u) => e || u ? `${e || '?'}–${u || '?'}` : '';
+const testoT = t => { const k = tipoT(t); return !k ? 'Non previsto' : k === 'R' ? 'Riposo' : [fascia(t.me, t.mu), fascia(t.pe, t.pu)].filter(Boolean).join(' · '); };
+const oreT = t => !t || t.s === 'R' ? 0 : dur(t.me, t.mu) + dur(t.pe, t.pu);
+const tagT = t => { const k = tipoT(t); return k ? `<span class="tag" style="background:${TIPI[k].col}">${TIPI[k].corto}</span>` : '<span class="tag" style="background:var(--line);color:var(--muted)">—</span>'; };
+// Riga Mattina/Pomeriggio con entrata → uscita (usata in Orari standard e Modifiche).
+const turnoHtml = (r, lab, e, u) => `<div class="turno"><span>${lab}</span><input type="time" step="300" data-f="${e}" value="${esc(r[e] || '')}" aria-label="${lab} entrata"><span>→</span><input type="time" step="300" data-f="${u}" value="${esc(r[u] || '')}" aria-label="${lab} uscita"><button type="button" class="x" data-clr="${e},${u}" aria-label="Cancella ${lab}">✕</button></div>`;
+const chipsLR = (rip, attr) => `<div class="chips"><button type="button" class="chip" ${attr}="" aria-pressed="${!rip}" style="${!rip ? 'background:var(--sL)' : ''}">Lavora</button><button type="button" class="chip" ${attr}="R" aria-pressed="${rip}" style="${rip ? 'background:var(--sR)' : ''}">Riposo</button></div>`;
+// Tiene solo i campi pieni di un turno: { s:'R' } oppure gli orari (+ nota).
+function pulisciT(r, conNota){
+  if(r.s === 'R') return { s: 'R', ...(conNota && r.n ? { n: r.n } : {}) };
+  const o = {}; for(const k of ['me', 'mu', 'pe', 'pu', ...(conNota ? ['n'] : [])]) if(r[k]) o[k] = r[k];
+  return Object.keys(o).some(k => k !== 'n') ? o : null;
+}
+let soloIo = false, modPassate = false;
+const persTurni = () => attivi().filter(p => !soloIo || p.id === mioPid);
+const filtroMio = (tutti, miei) => ruolo === 'dip' ? `<div class="pchips"><button type="button" class="pchip" data-solo="0" aria-pressed="${!soloIo}">${tutti}</button><button type="button" class="pchip" data-solo="1" aria-pressed="${soloIo}">${miei}</button></div>` : '';
+
+/* Griglia di un mese (usata da Turni); cella(d) = contenuto del giorno. */
+function griglia(m, cella){
+  const n = daysIn(m), first = (parse(m + '-01').getDay() + 6) % 7, oggi = TODAY();
+  let h = WDH.map((w, i) => `<div class="h ${i === 6 ? 'dom' : ''}">${w}</div>`).join('') + '<div class="c vuota"></div>'.repeat(first);
+  for(let i = 1; i <= n; i++){
+    const d = `${m}-${pad(i)}`, fs = festa(d);
+    h += `<button type="button" class="c ${domenica(d) ? 'dom' : ''} ${fs ? 'fes' : ''} ${d === oggi ? 'oggi' : ''}" data-tday="${d}" title="${esc(fs)}"><span class="n">${i}</span>${fs ? `<span class="fl">${esc(fs)}</span>` : ''}${cella(d)}</button>`;
+  }
+  return `<div class="cal">${h}${'<div class="c vuota"></div>'.repeat((7 - (first + n) % 7) % 7)}</div>`;
+}
+
+function vTurni(){
+  const leg = `<div class="legend">${['M', 'P', 'MP'].map(k => `<span><i class="dot" style="background:${TIPI[k].col}"></i>${TIPI[k].nome}</span>`).join('')}<span><i class="dot" style="outline:2px dashed var(--fg);outline-offset:-1px"></i>Orario cambiato</span><span class="dom">Rosso = domenica o festivo</span></div>`;
+  if(lvl === 'm'){
+    const cella = d => `<span class="bs">${persTurni().map(p => { const t = turnoDi(d, p.id), k = tipoT(t);
+      if(!k || (k === 'R' && !t.mod)) return '';
+      return `<i class="b ${t.mod ? 'mod' : ''}" style="background:${TIPI[k].col}" title="${esc(p.nome)}: ${esc(testoT(t))}">${esc(sigla(p.nome))}</i>`; }).join('')}</span>`;
+    const vuoto = !Object.keys(STD).length && !Object.keys(MOD).length;
+    return filtroMio('Tutti', 'Solo i miei') + griglia(cur, cella) + leg
+      + `<p class="hint">${vuoto && tit() ? 'Ancora nessun turno: metti gli orari di ognuno nella scheda Orari standard. ' : ''}Tocca un giorno per vedere gli orari di tutti. Tocca il mese in alto (o pizzica) per vedere l'anno.</p>`;
+  }
+  if(lvl === 'y'){
+    let h = '';
+    for(let k = 1; k <= 12; k++){
+      const m = `${cy}-${pad(k)}`, n = daysIn(m), first = (parse(m + '-01').getDay() + 6) % 7;
+      let g = WDH.map((w, i) => `<span class="hd ${i === 6 ? 'dom' : ''}">${w[0]}</span>`).join('') + '<span></span>'.repeat(first), nm = 0;
+      for(let i = 1; i <= n; i++){ const d = `${m}-${pad(i)}`, cambi = persTurni().some(p => MOD[d + '_' + p.id]); if(cambi) nm++;
+        g += `<span class="${domenica(d) ? 'dom' : ''} ${festa(d) ? 'fes' : ''} ${cambi ? 'si' : ''} ${d === TODAY() ? 'og' : ''}" title="${esc(festa(d))}">${i}</span>`; }
+      h += `<button type="button" class="mini" data-month="${m}"><h4>${fML.format(parse(m + '-01'))}<small>${nm ? nm + (nm === 1 ? ' cambio' : ' cambi') : ''}</small></h4><div class="g">${g}</div></button>`;
+    }
+    return filtroMio('Tutti', 'Solo i miei') + `<div class="yr">${h}</div><p class="hint">In rosso domeniche e festivi; in azzurro i giorni con un orario cambiato. Tocca un mese per aprirlo.</p>`;
+  }
+  return `<div class="anni">${anniDati().map(y => { const n = Object.values(MOD).filter(m => m.data.startsWith(y) && (!soloIo || m.pid === mioPid)).length;
+    return `<button type="button" class="mini" data-year="${y}"><h4>${y}</h4><div style="font-size:.85rem;color:var(--muted)">${n} ${n === 1 ? 'orario cambiato' : 'orari cambiati'}</div></button>`; }).join('')}</div><p class="hint">Tocca un anno per aprirlo.</p>`;
+}
+
+/* Foglio con i turni di tutti in un giorno. */
+let tAperto = null;
+function disegnaTurni(){
+  const d = tAperto, fs = festa(d);
+  $('tTitle').innerHTML = esc(fLong.format(parse(d))) + (fs ? `<small>${esc(fs)}</small>` : domenica(d) ? '<small>Domenica</small>' : '');
+  $('tBody').innerHTML = `<div class="tlist">${attivi().map(p => { const t = turnoDi(d, p.id), o = oreT(t);
+    return `<div class="trow ${p.id === mioPid ? 'io' : ''}">${tagT(t)}<span class="tn"><b>${esc(p.nome)}</b><span>${esc(testoT(t))}${o ? ` · ${hm(o)} h` : ''}</span>${t?.mod ? `<small>Orario cambiato${t.n ? ': ' + esc(t.n) : ''}</small>` : ''}</span>
+      ${tit() ? `<button class="btn ghost sm2" type="button" data-cambia="${esc(p.id)}">Cambia</button>` : ''}</div>`; }).join('')}</div>
+    ${tit() ? '<p class="hint">"Cambia" vale solo per questo giorno e i dipendenti lo vedono. Gli orari di tutte le settimane si cambiano in Orari standard.</p>' : ''}`;
+  $('tBody').querySelectorAll('[data-cambia]').forEach(b => b.onclick = () => apriMod(d, b.dataset.cambia));
+}
+function apriTurni(d){ tAperto = d; disegnaTurni(); if(!$('dlgT').open) $('dlgT').showModal(); }
+$('tPrev').onclick = () => { tAperto = shiftDay(tAperto, -1); disegnaTurni(); };
+$('tNext').onclick = () => { tAperto = shiftDay(tAperto, 1); disegnaTurni(); };
+$('tClose').onclick = () => $('dlgT').close();
+$('dlgT').addEventListener('click', e => { if(e.target === $('dlgT')) $('dlgT').close(); });
+
+/* ---------- Orari standard (solo titolari): la settimana tipo di ogni dipendente ---------- */
+let selStd = null, bozzaStd = null;
+const stdCambiato = () => bozzaStd && JSON.stringify(pulisciStd(bozzaStd.g)) !== JSON.stringify(pulisciStd(STD[bozzaStd.pid] || {}));
+function pulisciStd(g){ const o = {}; GIORNI.forEach(k => { const c = pulisciT(g[k] || {}); if(c) o[k] = c; }); return o; }
+function vStd(){
+  const pp = attivi();
+  if(!pp.length) return '<div class="empty">Nessun dipendente: aggiungili nella scheda Dipendenti.</div>';
+  if(!pp.some(p => p.id === selStd)) selStd = pp[0].id;
+  if(!bozzaStd || bozzaStd.pid !== selStd) bozzaStd = { pid: selStd, g: JSON.parse(JSON.stringify(STD[selStd] || {})) };
+  const tot = GIORNI.reduce((a, k) => a + oreT(bozzaStd.g[k]), 0), nome = nomeDi(selStd);
+  return `<div class="pchips">${pp.map(p => `<button type="button" class="pchip" data-sp="${esc(p.id)}" aria-pressed="${p.id === selStd}">${esc(p.nome.split(' ')[0])}${STD[p.id] ? '' : ' ·'}</button>`).join('')}</div>
+    <div class="sec"><span>${esc(nome)}</span><span class="num" style="font-size:.95rem;color:var(--muted)">${hm(tot)} h a settimana</span></div>
+    <div id="stdBox">${GIORNI.map(k => { const r = bozzaStd.g[k] || {}, rip = r.s === 'R', o = oreT(r);
+      return `<div class="pers" data-g="${k}"><div class="ph"><span class="${k === 0 ? 'domt' : ''}">${NOMI_G[k]}</span><span class="o">${o ? hm(o) + ' h' : rip ? 'Riposo' : ''}</span></div>
+        ${chipsLR(rip, 'data-gs')}${rip ? '' : turnoHtml(r, 'Mattina', 'me', 'mu') + turnoHtml(r, 'Pomeriggio', 'pe', 'pu')}</div>`; }).join('')}</div>
+    <div class="stdbar"><select id="stdDa" aria-label="Copia gli orari da un altro dipendente"><option value="">Copia da…</option>${pp.filter(p => p.id !== selStd && STD[p.id]).map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>
+      <button class="btn" type="button" id="stdSalva">Salva orari di ${esc(nome.split(' ')[0])}</button></div>
+    <p class="hint">Gli orari standard si ripetono ogni settimana e tutti li vedono nella scheda Turni. Per un giorno diverso dal solito usa Modifiche (o "Cambia" dal giorno in Turni).</p>`;
+}
+function legaStd(){
+  const V = $('view');
+  V.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => {
+    if(b.dataset.sp === selStd) return;
+    if(stdCambiato() && !confirm('Gli orari di ' + nomeDi(selStd) + ' non sono salvati. Lasciarli così?')) return;
+    selStd = b.dataset.sp; bozzaStd = null; render();
+  });
+  const box = $('stdBox'); if(!box) return;
+  box.onclick = e => {
+    const p = e.target.closest('[data-g]'); if(!p) return; const g = bozzaStd.g[p.dataset.g] = { ...(bozzaStd.g[p.dataset.g] || {}) };
+    const c = e.target.closest('[data-gs]'); if(c){ if(c.dataset.gs === 'R') bozzaStd.g[p.dataset.g] = { s: 'R' }; else delete g.s; render(); return; }
+    const x = e.target.closest('[data-clr]'); if(x){ x.dataset.clr.split(',').forEach(k => delete g[k]); render(); }
+  };
+  box.onchange = e => {
+    const el = e.target.closest('[data-f]'); if(!el) return; const p = el.closest('[data-g]');
+    const g = bozzaStd.g[p.dataset.g] = { ...(bozzaStd.g[p.dataset.g] || {}) }; delete g.s;
+    if(el.value) g[el.dataset.f] = el.value; else delete g[el.dataset.f];
+    render();
+  };
+  $('stdDa').onchange = e => { const da = e.target.value; if(!da) return; bozzaStd.g = JSON.parse(JSON.stringify(STD[da] || {})); toast('Copiati gli orari di ' + nomeDi(da) + ': controlla e salva'); render(); };
+  $('stdSalva').onclick = async () => {
+    const k = GIORNI.find(g => incompleto(bozzaStd.g[g])); if(k != null) return toast('Manca un orario di ' + NOMI_G[k].toLowerCase() + ' (entrata o uscita)');
+    try{ await backend.saveStd(selStd, pulisciStd(bozzaStd.g)); bozzaStd = null; toast('Orari standard salvati'); render(); }
+    catch(err){ toast('Non salvato: ' + err.message); }
+  };
+}
+
+/* ---------- Modifiche: orari diversi dal solito per un giorno (le scrivono i titolari, le vedono tutti) ---------- */
+function vMod(){
+  const oggi = TODAY(), da = modPassate ? shiftDay(oggi, -60) : oggi;
+  const l = Object.entries(MOD).filter(([, m]) => m.data >= da && (!soloIo || m.pid === mioPid))
+    .sort(([, a], [, b]) => a.data.localeCompare(b.data) || nomeDi(a.pid).localeCompare(nomeDi(b.pid)));
+  const gruppi = {}; l.forEach(([id, m]) => (gruppi[m.data] ||= []).push([id, m]));
+  let h = tit() ? '<div class="stdbar"><span></span><button class="btn" type="button" data-newmod>+ Nuova modifica</button></div>' : filtroMio('Tutte', 'Solo le mie');
+  h += Object.entries(gruppi).map(([d, righe]) => `<div class="mgrp"><h4 class="${rosso(d) ? 'dom' : ''}">${esc(fLong.format(parse(d)))}${festa(d) ? ' · ' + esc(festa(d)) : ''}${d < oggi ? ' (passato)' : ''}</h4><div class="tlist">${righe.map(([id, m]) => {
+    const std = STD[m.pid]?.[parse(d).getDay()];
+    return `<div class="trow ${m.pid === mioPid ? 'io' : ''}" ${tit() ? `data-mod="${esc(id)}"` : ''}>${tagT(m)}<span class="tn"><b>${esc(nomeDi(m.pid))}</b><span>${esc(testoT(m))}${oreT(m) ? ` · ${hm(oreT(m))} h` : ''}</span>
+      <small style="color:var(--muted);font-weight:500">Di solito: ${esc(std ? testoT(std) : 'non previsto')}</small>${m.n ? `<small>${esc(m.n)}</small>` : ''}</span></div>`; }).join('')}</div></div>`).join('')
+    || `<div class="empty">${modPassate ? 'Nessuna modifica negli ultimi due mesi.' : 'Nessuna modifica in programma: valgono gli orari standard.'}</div>`;
+  h += `<p class="hint"><button class="back" type="button" data-passate>${modPassate ? 'Nascondi quelle passate' : 'Mostra anche quelle degli ultimi due mesi'}</button></p>`;
+  if(tit()) h += '<p class="hint">Tocca una modifica per cambiarla o toglierla. I dipendenti vedono queste modifiche e il calendario dei turni con i nuovi orari.</p>';
+  return h;
+}
+
+/* Foglio "Modifica orario" di un giorno per una persona. */
+let mBozza = {};
+function apriMod(d, pid){
+  $('mData').value = d || TODAY();
+  $('mPers').innerHTML = attivi().map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('');
+  if(pid) $('mPers').value = pid;
+  caricaMod();
+  $('dlgM').showModal();
+}
+function caricaMod(){
+  const d = $('mData').value, pid = $('mPers').value; if(!d || !pid) return;
+  const m = MOD[d + '_' + pid], s = STD[pid]?.[parse(d).getDay()];
+  mBozza = JSON.parse(JSON.stringify(m || s || {})); delete mBozza.data; delete mBozza.pid;
+  $('mPrima').textContent = `Di solito il ${NOMI_G[parse(d).getDay()].toLowerCase()}: ${s ? testoT(s) : 'orario non impostato'}.`;
+  $('mDel').hidden = !m;
+  disegnaMod();
+}
+function disegnaMod(){
+  const r = mBozza, rip = r.s === 'R';
+  $('mBox').innerHTML = chipsLR(rip, 'data-ms') + (rip ? '' : turnoHtml(r, 'Mattina', 'me', 'mu') + turnoHtml(r, 'Pomeriggio', 'pe', 'pu'))
+    + `<input class="nota" data-f="n" value="${esc(r.n || '')}" placeholder="Motivo (lo vedono i dipendenti), es. cambio con Alice">`;
+}
+$('mData').onchange = caricaMod;
+$('mPers').onchange = caricaMod;
+$('mBox').addEventListener('click', e => {
+  const c = e.target.closest('[data-ms]'); if(c){ if(c.dataset.ms === 'R') mBozza = { s: 'R', ...(mBozza.n ? { n: mBozza.n } : {}) }; else delete mBozza.s; disegnaMod(); return; }
+  const x = e.target.closest('[data-clr]'); if(x){ x.dataset.clr.split(',').forEach(k => delete mBozza[k]); disegnaMod(); }
+});
+$('mBox').addEventListener('change', e => { const el = e.target.closest('[data-f]'); if(!el) return; const v = el.value.trim(); if(v) mBozza[el.dataset.f] = v; else delete mBozza[el.dataset.f]; });
+$('mCancel').onclick = () => $('dlgM').close();
+$('mForm').onsubmit = async e => {
+  e.preventDefault(); document.activeElement?.blur?.();
+  const d = $('mData').value, pid = $('mPers').value, c = pulisciT(mBozza, true);
+  if(!d || !pid) return toast('Scegli giorno e dipendente');
+  if(!c) return toast('Metti almeno un orario, oppure Riposo');
+  if(incompleto(c)) return toast('Manca un orario (entrata o uscita)');
+  try{ await backend.saveMod(d + '_' + pid, { data: d, pid, ...c }); $('dlgM').close(); toast('Modifica salvata'); if($('dlgT').open) disegnaTurni(); }
+  catch(err){ toast('Non salvato: ' + err.message); }
+};
+$('mDel').onclick = async () => {
+  const id = $('mData').value + '_' + $('mPers').value;
+  if(!confirm('Togliere la modifica? Per quel giorno torna l\'orario standard.')) return;
+  try{ await backend.removeMod(id); $('dlgM').close(); toast('Modifica tolta'); if($('dlgT').open) disegnaTurni(); }
+  catch(err){ toast('Non riuscito: ' + err.message); }
+};
+$('dlgM').addEventListener('click', e => { if(e.target === $('dlgM')) $('dlgM').close(); });
+
+/* Presenze: "Copia dai turni" mette nel foglio del giorno gli orari previsti (standard + modifiche). */
+$('cpTurni').onclick = () => {
+  let n = 0;
+  for(const p of personeGiorno(aperto)){ const t = turnoDi(aperto, p.id), c = t && pulisciT(t); if(!c) continue; bozza[p.id] = { ...c, ...(bozza[p.id]?.n ? { n: bozza[p.id].n } : {}) }; n++; }
+  disegnaGiorno(); toast(n ? 'Messi gli orari dei turni: controlla e salva' : 'Nessun turno previsto per questo giorno');
+};
+
 /* ---------- account ---------- */
 $('acct').onclick = e => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
 document.addEventListener('click', e => { if(!e.target.closest('#menu')) $('menu').hidden = true; });
@@ -765,21 +1035,22 @@ function gate(which, msg){
 function signedIn(u){
   me = u;
   $('acct').textContent = (u.nome || u.email || '?').trim().charAt(0).toUpperCase();
-  $('menuEmail').textContent = u.email;
+  $('menuEmail').textContent = u.email + (tit() ? ' · titolare' : ' · ' + nomeDi(mioPid));
+  disegnaSchede();
   render();
 }
 
-/* ---------- simulazione (?prova): orari inventati, solo in questo browser ---------- */
+/* ---------- simulazione (?prova): orari inventati, solo in questo browser. ?prova&dip = come la vede un dipendente ---------- */
 function startDemo(){
   const KEY = 'orari-prova';
   let dati = null; try{ dati = JSON.parse(lsGet(KEY) || 'null'); }catch(e){}
-  if(dati){ G = dati.G; PERS = dati.P; }
+  const turni = [['07:00', '13:00', '', ''], ['', '', '15:00', '21:00'], ['07:30', '12:30', '17:00', '20:30'], ['06:30', '14:00', '', ''], ['', '', '14:00', '20:00']];
+  if(dati){ G = dati.G; PERS = dati.P; STD = dati.STD || {}; MOD = dati.MOD || {}; }
   else {
     PERS = INIZIALI.map((nome, i) => ({ id: slug(nome), nome, attivo: true, ordine: i + 1 }));
     G = {};
     let seme = 11; const rnd = () => (seme = (seme * 16807) % 2147483647) / 2147483647;
     const fine = parse(TODAY()), d = new Date(fine.getFullYear(), fine.getMonth() - 2, 1);
-    const turni = [['07:00', '13:00', '', ''], ['', '', '15:00', '21:00'], ['07:30', '12:30', '17:00', '20:30'], ['06:30', '14:00', '', ''], ['', '', '14:00', '20:00']];
     for(; d <= fine; d.setDate(d.getDate() + 1)){
       const r = {};
       PERS.forEach((p, i) => {
@@ -794,20 +1065,35 @@ function startDemo(){
       G[iso(d)] = { r };
     }
   }
-  const store = () => lsSet(KEY, JSON.stringify({ G, P: PERS }));
+  if(!dati?.STD){
+    STD = {}; MOD = {};
+    PERS.forEach((p, i) => { const g = {}; GIORNI.forEach(k => { if((k + i) % 7 === 3) g[k] = { s: 'R' }; else { const t = turni[(i + k) % turni.length]; const o = {}; if(t[0]){ o.me = t[0]; o.mu = t[1]; } if(t[2]){ o.pe = t[2]; o.pu = t[3]; } g[k] = o; } }); STD[p.id] = g; });
+    const p0 = PERS[0].id, p1 = PERS[1].id, d1 = shiftDay(TODAY(), 2), d2 = shiftDay(TODAY(), 5);
+    MOD[d1 + '_' + p0] = { data: d1, pid: p0, s: 'R', n: 'Cambio con Alice' };
+    MOD[d1 + '_' + p1] = { data: d1, pid: p1, me: '07:00', mu: '13:00', n: 'Cambio con Soledad' };
+    MOD[d2 + '_' + p1] = { data: d2, pid: p1, pe: '16:00', pu: '22:00', n: 'Serata' };
+  }
+  if(new URLSearchParams(location.search).has('dip')){ ruolo = 'dip'; mioPid = PERS[0].id; }
+  const store = () => lsSet(KEY, JSON.stringify({ G, P: PERS, STD, MOD }));
+  store();
   backend = {
     save: async (d, r) => { G = { ...G, [d]: { r } }; store(); render(); },
     remove: async d => { const c = { ...G }; delete c[d]; G = c; store(); render(); },
-    savePers: async (id, p) => { PERS = [...PERS.filter(x => x.id !== id), { id, ...p, id }]; store(); render(); },
+    savePers: async (id, p) => { PERS = [...PERS.filter(x => x.id !== id), { ...p, id }]; store(); render(); },
     removePers: async id => { PERS = PERS.filter(x => x.id !== id); store(); render(); },
+    saveStd: async (pid, g) => { STD = { ...STD, [pid]: g }; store(); render(); },
+    saveMod: async (id, m) => { MOD = { ...MOD, [id]: m }; store(); render(); },
+    removeMod: async id => { const c = { ...MOD }; delete c[id]; MOD = c; store(); render(); },
     logout: async () => { try{ localStorage.removeItem(KEY); }catch(e){} location.href = location.pathname; },
   };
-  $('notice').innerHTML = '<div class="banner">Simulazione: orari inventati, solo in questo browser, il database vero non viene toccato. "Esci" dal menu in alto a destra chiude la simulazione.</div>';
+  $('notice').innerHTML = `<div class="banner">Simulazione${ruolo === 'dip' ? ' (vista di un dipendente)' : ''}: orari inventati, solo in questo browser, il database vero non viene toccato. "Esci" dal menu in alto a destra chiude la simulazione.</div>`;
   gate(null);
   signedIn({ email: 'prova@locale', nome: 'Prova' });
 }
 
-/* ---------- Firebase (stesso progetto delle altre app: orari_giorni, orari_persone, orari_impostazioni) ---------- */
+/* ---------- Firebase (stesso progetto delle altre app) ----------
+   orari_giorni (presenze, solo titolari), orari_persone, orari_standard/settimana, orari_modifiche,
+   orari_staff/{email} (chi dei dipendenti può entrare: lo tiene aggiornato l'app dalla scheda Dipendenti), orari_impostazioni. */
 async function startFirebase(){
   gate('loading');
   const FB_V = '10.12.2';
@@ -822,9 +1108,22 @@ async function startFirebase(){
     const app = initializeApp(firebaseConfig);
     const auth = A.getAuth(app);
     const db = S.initializeFirestore(app, { localCache: S.persistentLocalCache() });
-    const col = S.collection(db, 'orari_giorni'), colP = S.collection(db, 'orari_persone');
+    const col = S.collection(db, 'orari_giorni'), colP = S.collection(db, 'orari_persone'), colM = S.collection(db, 'orari_modifiche'), colS = S.collection(db, 'orari_staff');
+    const docStd = S.doc(db, 'orari_standard', 'settimana');
     const nice = e => new Error(e && e.code === 'permission-denied' ? 'permesso negato' : (e && e.message) || 'controlla la connessione');
     const run = async p => { try{ return await p; }catch(e){ throw nice(e); } };
+    // Elenco di chi può entrare come dipendente (orari_staff/{email}): uguale ai dipendenti attivi con email.
+    let syncT;
+    const syncStaff = () => { clearTimeout(syncT); syncT = setTimeout(async () => {
+      try{
+        const vuoi = {}; PERS.filter(p => p.attivo !== false && p.email).forEach(p => vuoi[p.email.toLowerCase()] = { pid: p.id, nome: p.nome });
+        const ci = Object.fromEntries((await S.getDocs(colS)).docs.map(d => [d.id, d.data()]));
+        const b = S.writeBatch(db); let n = 0;
+        for(const [e, v] of Object.entries(vuoi)) if(ci[e]?.pid !== v.pid || ci[e]?.nome !== v.nome){ b.set(S.doc(colS, e), v); n++; }
+        for(const e of Object.keys(ci)) if(!vuoi[e]){ b.delete(S.doc(colS, e)); n++; }
+        if(n) await b.commit();
+      }catch(err){ console.warn('Accessi dipendenti non aggiornati', err); }
+    }, 1500); };
     backend = {
       // Salva solo le persone del giorno (merge), e toglie quelle svuotate: due telefoni che segnano persone diverse non si sovrascrivono.
       save: (d, r, tolti) => {
@@ -834,6 +1133,9 @@ async function startFirebase(){
       remove: d => run(S.deleteDoc(S.doc(col, d))),
       savePers: (id, p) => { const { id: _, ...dati } = p; return run(S.setDoc(S.doc(colP, id), dati)); },
       removePers: id => run(S.deleteDoc(S.doc(colP, id))),
+      saveStd: async (pid, g) => { await run(S.setDoc(docStd, { aggiornato: S.serverTimestamp() }, { merge: true })); return run(S.updateDoc(docStd, new S.FieldPath('p', pid), g)); },
+      saveMod: (id, m) => run(S.setDoc(S.doc(colM, id), { ...m, aggiornato: S.serverTimestamp(), da: auth.currentUser.email })),
+      removeMod: id => run(S.deleteDoc(S.doc(colM, id))),
       logout: () => A.signOut(auth),
     };
     const login = async () => {
@@ -854,37 +1156,52 @@ async function startFirebase(){
 
     A.onAuthStateChanged(auth, user => {
       unsubs.forEach(u => u()); unsubs = [];
-      if($('dlg').open) $('dlg').close();
-      if(!user){ me = null; G = {}; PERS = []; gate('login'); return; }
+      for(const d of ['dlg', 'dlgT', 'dlgM']) if($(d).open) $(d).close();
+      if(!user){ me = null; G = {}; PERS = []; STD = {}; MOD = {}; gate('login'); return; }
       gate('loading', 'Carico gli orari…');
       const errore = err => {
         if(err?.code === 'permission-denied') gate('denied', user.email);
         else gate('error', "L'app non è raggiungibile. Controlla la connessione e riprova.");
       };
-      /* Letture ridotte (piano gratuito Firebase condiviso con le altre app): i giorni si leggono dalla copia sul dispositivo;
-         dal server si ascoltano in tempo reale solo gli ultimi due mesi, e una volta al giorno si riallinea tutto. */
+      /* Letture ridotte (piano gratuito Firebase condiviso con le altre app): giorni e modifiche si leggono dalla copia sul dispositivo;
+         dal server si ascoltano in tempo reale solo gli ultimi due mesi (e il futuro), e una volta al giorno si riallinea tutto. */
       const daG = shiftMonth(TODAY().slice(0, 7), -2) + '-01';
-      const KEY_SYNC = 'orari-sync-' + user.uid;
+      const allinea = async (c, nome) => {
+        const k = `orari-sync-${nome}-${user.uid}`;
+        if(Date.now() - Number(lsGet(k) || 0) > 20 * 3600e3){ const q = await S.getDocs(c); if(!q.metadata.fromCache) lsSet(k, String(Date.now())); }
+      };
       (async () => {
-        // Primo accesso in assoluto: carico i dipendenti iniziali (una volta sola, segnato in orari_impostazioni/semina).
+        // Chi è? Titolare se può leggere le impostazioni; altrimenti dipendente se la sua email è in orari_staff.
+        const sem = S.doc(db, 'orari_impostazioni', 'semina');
+        let semDoc = null;
+        try{ semDoc = await S.getDoc(sem); ruolo = 'tit'; mioPid = null; }
+        catch(err){
+          if(err?.code !== 'permission-denied') return errore(err);
+          try{ const sd = await S.getDoc(S.doc(colS, user.email.toLowerCase())); if(!sd.exists()) return gate('denied', user.email); ruolo = 'dip'; mioPid = sd.data().pid; }
+          catch(e2){ return gate('denied', user.email); }
+        }
         try{
-          const sem = S.doc(db, 'orari_impostazioni', 'semina');
-          if(!(await S.getDoc(sem)).exists()){
-            const q = await S.getDocs(colP);
-            if(q.empty){ const b = S.writeBatch(db); INIZIALI.forEach((nome, i) => b.set(S.doc(colP, slug(nome)), { nome, attivo: true, ordine: i + 1 })); b.set(sem, { fatto: S.serverTimestamp() }); await b.commit(); }
-            else await S.setDoc(sem, { fatto: S.serverTimestamp() });
+          if(tit()){
+            // Primo accesso in assoluto: carico i dipendenti iniziali (una volta sola).
+            if(!semDoc.exists()){
+              const q = await S.getDocs(colP);
+              if(q.empty){ const b = S.writeBatch(db); INIZIALI.forEach((nome, i) => b.set(S.doc(colP, slug(nome)), { nome, attivo: true, ordine: i + 1 })); b.set(sem, { fatto: S.serverTimestamp() }); await b.commit(); }
+              else await S.setDoc(sem, { fatto: S.serverTimestamp() });
+            }
+            await allinea(col, 'giorni');
           }
+          await allinea(colM, 'modifiche');
         }catch(err){ if(err?.code === 'permission-denied') return errore(err); }
-        try{ if(Date.now() - Number(lsGet(KEY_SYNC) || 0) > 20 * 3600e3){ const q = await S.getDocs(col); if(!q.metadata.fromCache) lsSet(KEY_SYNC, String(Date.now())); } }
-        catch(err){ if(err?.code === 'permission-denied') return errore(err); }
-        let pronti = { g: false, p: false };
-        const via = () => { if(me) return render(); if(pronti.g && pronti.p){ gate(null); signedIn({ email: user.email, nome: user.displayName }); } };
-        unsubs.push(S.onSnapshot(colP, q => { PERS = q.docs.map(d => ({ id: d.id, ...d.data() })); pronti.p = true; via(); }, errore));
-        unsubs.push(S.onSnapshot(S.query(col, S.where(S.documentId(), '>=', daG)), () => {}, errore));
-        unsubs.push(S.onSnapshot(col, { source: 'cache' }, q => {
-          G = Object.fromEntries(q.docs.map(d => [d.id, d.data()]));
-          pronti.g = true; via();
-        }, () => {}));
+        const pronti = { p: false, s: false, m: false, g: !tit() };
+        const via = k => { pronti[k] = true; if(me) return render(); if(Object.values(pronti).every(Boolean)){ gate(null); signedIn({ email: user.email, nome: user.displayName }); } };
+        unsubs.push(S.onSnapshot(colP, q => { PERS = q.docs.map(d => ({ id: d.id, ...d.data() })); if(tit()) syncStaff(); via('p'); }, errore));
+        unsubs.push(S.onSnapshot(docStd, d => { STD = d.data()?.p || {}; via('s'); }, errore));
+        unsubs.push(S.onSnapshot(S.query(colM, S.where(S.documentId(), '>=', daG)), () => {}, errore));
+        unsubs.push(S.onSnapshot(colM, { source: 'cache' }, q => { MOD = Object.fromEntries(q.docs.map(d => [d.id, d.data()])); if($('dlgT').open) disegnaTurni(); via('m'); }, () => {}));
+        if(tit()){
+          unsubs.push(S.onSnapshot(S.query(col, S.where(S.documentId(), '>=', daG)), () => {}, errore));
+          unsubs.push(S.onSnapshot(col, { source: 'cache' }, q => { G = Object.fromEntries(q.docs.map(d => [d.id, d.data()])); via('g'); }, () => {}));
+        }
       })();
     });
   }catch(err){ console.error(err); gate('error', "Non riesco ad avviare l'app. Controlla la connessione a internet e riprova."); }
