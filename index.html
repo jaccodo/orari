@@ -488,9 +488,9 @@ addEventListener('wheel', e => { if(!e.ctrlKey || document.querySelector('dialog
 }
 
 /* ---------- schede (i dipendenti vedono solo Turni e Modifiche) ---------- */
-const SCHEDE = [['turni', 'Turni'], ['cal', 'Presenze'], ['riep', 'Riepilogo'], ['std', 'Orari standard'], ['mod', 'Modifiche'], ['pers', 'Dipendenti']];
+const SCHEDE = [['turni', 'Turni'], ['cal', 'Presenze'], ['riep', 'Riepilogo'], ['std', 'Orari standard'], ['tmp', 'Orari temporanei'], ['mod', 'Modifiche'], ['pers', 'Dipendenti']];
 const SCHEDE_DIP = ['turni', 'mod'];
-const SENZA_PERIODO = new Set(['std', 'mod', 'pers']);   // schede senza mese/anno in alto
+const SENZA_PERIODO = new Set(['std', 'tmp', 'mod', 'pers']);   // schede senza mese/anno in alto
 function disegnaSchede(){
   const mie = SCHEDE.filter(([id]) => tit() || SCHEDE_DIP.includes(id));
   if(!mie.some(([id]) => id === tab)) tab = 'turni';
@@ -509,7 +509,7 @@ function render(){
   p.title = lvl === 'm' ? "Tocca per vedere l'anno" : lvl === 'y' ? 'Tocca per vedere tutti gli anni' : "Tocca per tornare all'anno";
   $('prev').style.visibility = $('next').style.visibility = lvl === 'yy' ? 'hidden' : '';
   const pref = lvl === 'm' ? cur : lvl === 'y' ? String(cy) : '';
-  const viste = { turni: vTurni, cal: vCal, riep: () => vRiep(pref), std: vStd, mod: vMod, pers: vPers };
+  const viste = { turni: vTurni, cal: vCal, riep: () => vRiep(pref), std: vStd, tmp: vTmp, mod: vMod, pers: vPers };
   $('view').innerHTML = viste[tab]();
   const V = $('view');
   V.querySelectorAll('[data-tday]').forEach(el => el.onclick = () => apriTurni(el.dataset.tday));
@@ -518,6 +518,7 @@ function render(){
   V.querySelectorAll('[data-newmod]').forEach(el => el.onclick = () => apriMod(TODAY(), null));
   V.querySelectorAll('[data-passate]').forEach(el => el.onclick = () => { modPassate = !modPassate; render(); });
   if(tab === 'std') legaStd();
+  if(tab === 'tmp') legaTmp();
   V.querySelectorAll('[data-day]').forEach(el => {
     el.onclick = () => apri(el.dataset.day);
     el.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); apri(el.dataset.day); } };
@@ -821,25 +822,29 @@ const TIPI = {
   P:  { nome: 'Pomeriggio', corto: 'Pomer.', col: 'var(--tP)' },
   MP: { nome: 'Mattina e pomeriggio', corto: 'M + P', col: 'var(--sL)' },
   R:  { nome: 'Riposo', corto: 'Riposo', col: 'var(--sR)' },
+  F:  { nome: 'Ferie', corto: 'Ferie', col: 'var(--sF)' },
 };
+const assente = t => !!t && (t.s === 'R' || t.s === 'F');   // riposo o ferie: niente orari
 // Turno di una persona in un giorno: la modifica di quel giorno se c'è, altrimenti l'orario standard di quel giorno della settimana.
 function turnoDi(d, pid){
   const m = MOD[d + '_' + pid]; if(m) return { ...m, mod: true };
   const s = STD[pid]?.[parse(d).getDay()]; return s ? { ...s } : null;
 }
 // Turno a metà: entrata senza uscita o il contrario.
-const incompleto = t => !!t && t.s !== 'R' && (!t.me !== !t.mu || !t.pe !== !t.pu);
-const tipoT = t => !t ? '' : t.s === 'R' ? 'R' : (t.me || t.mu) && (t.pe || t.pu) ? 'MP' : (t.me || t.mu) ? 'M' : (t.pe || t.pu) ? 'P' : '';
+const incompleto = t => !!t && !assente(t) && (!t.me !== !t.mu || !t.pe !== !t.pu);
+const tipoT = t => !t ? '' : t.s === 'R' || t.s === 'F' ? t.s : (t.me || t.mu) && (t.pe || t.pu) ? 'MP' : (t.me || t.mu) ? 'M' : (t.pe || t.pu) ? 'P' : '';
 const fascia = (e, u) => e || u ? `${e || '?'}–${u || '?'}` : '';
-const testoT = t => { const k = tipoT(t); return !k ? 'Non previsto' : k === 'R' ? 'Riposo' : [fascia(t.me, t.mu), fascia(t.pe, t.pu)].filter(Boolean).join(' · '); };
-const oreT = t => !t || t.s === 'R' ? 0 : dur(t.me, t.mu) + dur(t.pe, t.pu);
+const testoT = t => { const k = tipoT(t); return !k ? 'Non previsto' : k === 'R' || k === 'F' ? TIPI[k].nome : [fascia(t.me, t.mu), fascia(t.pe, t.pu)].filter(Boolean).join(' · '); };
+const oreT = t => !t || assente(t) ? 0 : dur(t.me, t.mu) + dur(t.pe, t.pu);
 const tagT = t => { const k = tipoT(t); return k ? `<span class="tag" style="background:${TIPI[k].col}">${TIPI[k].corto}</span>` : '<span class="tag" style="background:var(--line);color:var(--muted)">—</span>'; };
 // Riga Mattina/Pomeriggio con entrata → uscita (usata in Orari standard e Modifiche).
 const turnoHtml = (r, lab, e, u) => `<div class="turno"><span>${lab}</span><input type="time" step="300" data-f="${e}" value="${esc(r[e] || '')}" aria-label="${lab} entrata"><span>→</span><input type="time" step="300" data-f="${u}" value="${esc(r[u] || '')}" aria-label="${lab} uscita"><button type="button" class="x" data-clr="${e},${u}" aria-label="Cancella ${lab}">✕</button></div>`;
-const chipsLR = (rip, attr) => `<div class="chips"><button type="button" class="chip" ${attr}="" aria-pressed="${!rip}" style="${!rip ? 'background:var(--sL)' : ''}">Lavora</button><button type="button" class="chip" ${attr}="R" aria-pressed="${rip}" style="${rip ? 'background:var(--sR)' : ''}">Riposo</button></div>`;
+// Scelta Lavora / Riposo (/ Ferie): il valore va nell'attributo attr ('' = lavora).
+const chipsT = (s, attr, conFerie) => `<div class="chips">${[['', 'Lavora', 'var(--sL)'], ['R', 'Riposo', 'var(--sR)'], ...(conFerie ? [['F', 'Ferie', 'var(--sF)']] : [])]
+  .map(([v, l, c]) => { const on = (s || '') === v; return `<button type="button" class="chip" ${attr}="${v}" aria-pressed="${on}" style="${on ? 'background:' + c : ''}">${l}</button>`; }).join('')}</div>`;
 // Tiene solo i campi pieni di un turno: { s:'R' } oppure gli orari (+ nota).
 function pulisciT(r, conNota){
-  if(r.s === 'R') return { s: 'R', ...(conNota && r.n ? { n: r.n } : {}) };
+  if(assente(r)) return { s: r.s, ...(conNota && r.n ? { n: r.n } : {}) };
   const o = {}; for(const k of ['me', 'mu', 'pe', 'pu', ...(conNota ? ['n'] : [])]) if(r[k]) o[k] = r[k];
   return Object.keys(o).some(k => k !== 'n') ? o : null;
 }
@@ -848,18 +853,19 @@ const persTurni = () => attivi().filter(p => !soloIo || p.id === mioPid);
 const filtroMio = (tutti, miei) => ruolo === 'dip' ? `<div class="pchips"><button type="button" class="pchip" data-solo="0" aria-pressed="${!soloIo}">${tutti}</button><button type="button" class="pchip" data-solo="1" aria-pressed="${soloIo}">${miei}</button></div>` : '';
 
 /* Griglia di un mese (usata da Turni); cella(d) = contenuto del giorno. */
-function griglia(m, cella){
+function griglia(m, cella, attr = 'data-tday', fuori = () => false){
   const n = daysIn(m), first = (parse(m + '-01').getDay() + 6) % 7, oggi = TODAY();
   let h = WDH.map((w, i) => `<div class="h ${i === 6 ? 'dom' : ''}">${w}</div>`).join('') + '<div class="c vuota"></div>'.repeat(first);
   for(let i = 1; i <= n; i++){
     const d = `${m}-${pad(i)}`, fs = festa(d);
-    h += `<button type="button" class="c ${domenica(d) ? 'dom' : ''} ${fs ? 'fes' : ''} ${d === oggi ? 'oggi' : ''}" data-tday="${d}" title="${esc(fs)}"><span class="n">${i}</span>${fs ? `<span class="fl">${esc(fs)}</span>` : ''}${cella(d)}</button>`;
+    if(fuori(d)){ h += `<div class="c vuota"><span class="n" style="opacity:.4">${i}</span></div>`; continue; }
+    h += `<button type="button" class="c ${domenica(d) ? 'dom' : ''} ${fs ? 'fes' : ''} ${d === oggi ? 'oggi' : ''}" ${attr}="${d}" title="${esc(fs)}"><span class="n">${i}</span>${fs ? `<span class="fl">${esc(fs)}</span>` : ''}${cella(d)}</button>`;
   }
   return `<div class="cal">${h}${'<div class="c vuota"></div>'.repeat((7 - (first + n) % 7) % 7)}</div>`;
 }
 
 function vTurni(){
-  const leg = `<div class="legend">${['M', 'P', 'MP'].map(k => `<span><i class="dot" style="background:${TIPI[k].col}"></i>${TIPI[k].nome}</span>`).join('')}<span><i class="dot" style="outline:2px dashed var(--fg);outline-offset:-1px"></i>Orario cambiato</span><span class="dom">Rosso = domenica o festivo</span></div>`;
+  const leg = `<div class="legend">${['M', 'P', 'MP', 'F'].map(k => `<span><i class="dot" style="background:${TIPI[k].col}"></i>${TIPI[k].nome}</span>`).join('')}<span><i class="dot" style="outline:2px dashed var(--fg);outline-offset:-1px"></i>Orario cambiato</span><span class="dom">Rosso = domenica o festivo</span></div>`;
   if(lvl === 'm'){
     const cella = d => `<span class="bs">${persTurni().map(p => { const t = turnoDi(d, p.id), k = tipoT(t);
       if(!k || (k === 'R' && !t.mod)) return '';
@@ -885,7 +891,9 @@ function vTurni(){
 
 /* Foglio con i turni di tutti in un giorno. */
 let tAperto = null;
+let tMode = 'turni';   // 'turni' = turni del giorno, 'tmp' = giorno della bozza degli orari temporanei
 function disegnaTurni(){
+  if(tMode === 'tmp') return disegnaTmpGiorno();
   const d = tAperto, fs = festa(d);
   $('tTitle').innerHTML = esc(fLong.format(parse(d))) + (fs ? `<small>${esc(fs)}</small>` : domenica(d) ? '<small>Domenica</small>' : '');
   $('tBody').innerHTML = `<div class="tlist">${attivi().map(p => { const t = turnoDi(d, p.id), o = oreT(t);
@@ -894,30 +902,36 @@ function disegnaTurni(){
     ${tit() ? '<p class="hint">"Cambia" vale solo per questo giorno e i dipendenti lo vedono. Gli orari di tutte le settimane si cambiano in Orari standard.</p>' : ''}`;
   $('tBody').querySelectorAll('[data-cambia]').forEach(b => b.onclick = () => apriMod(d, b.dataset.cambia));
 }
-function apriTurni(d){ tAperto = d; disegnaTurni(); if(!$('dlgT').open) $('dlgT').showModal(); }
-$('tPrev').onclick = () => { tAperto = shiftDay(tAperto, -1); disegnaTurni(); };
-$('tNext').onclick = () => { tAperto = shiftDay(tAperto, 1); disegnaTurni(); };
+function apriTurni(d){ tMode = 'turni'; tAperto = d; disegnaTurni(); if(!$('dlgT').open) $('dlgT').showModal(); }
+const spostaGiorno = k => { const d = shiftDay(tAperto, k); if(tMode === 'tmp' && (d < TMP.dal || d > TMP.al)) return; tAperto = d; disegnaTurni(); };
+$('tPrev').onclick = () => spostaGiorno(-1);
+$('tNext').onclick = () => spostaGiorno(1);
 $('tClose').onclick = () => $('dlgT').close();
+$('dlgT').addEventListener('close', () => { if(tMode === 'tmp') render(); });
 $('dlgT').addEventListener('click', e => { if(e.target === $('dlgT')) $('dlgT').close(); });
 
-/* ---------- Orari standard (solo titolari): la settimana tipo di ogni dipendente ---------- */
+/* ---------- Settimana tipo: lo stesso editor serve per gli Orari standard e per gli orari di copertura ----------
+   fonte = 'std' (orari standard) oppure 'cop:<id>' (una copertura, es. Ferie Adele). bozzaStd = modifiche non ancora salvate. */
 let selStd = null, bozzaStd = null;
-const stdCambiato = () => bozzaStd && JSON.stringify(pulisciStd(bozzaStd.g)) !== JSON.stringify(pulisciStd(STD[bozzaStd.pid] || {}));
+const settDi = (fonte, pid) => fonte === 'std' ? STD[pid] : copG(fonte.slice(4))[pid];
+const stdCambiato = () => bozzaStd && JSON.stringify(pulisciStd(bozzaStd.g)) !== JSON.stringify(pulisciStd(settDi(bozzaStd.fonte, bozzaStd.pid) || {}));
 function pulisciStd(g){ const o = {}; GIORNI.forEach(k => { const c = pulisciT(g[k] || {}); if(c) o[k] = c; }); return o; }
-function vStd(){
-  const pp = attivi();
+function editoreSett(fonte){
+  const pp = attivi(), std = fonte === 'std';
   if(!pp.length) return '<div class="empty">Nessun dipendente: aggiungili nella scheda Dipendenti.</div>';
   if(!pp.some(p => p.id === selStd)) selStd = pp[0].id;
-  if(!bozzaStd || bozzaStd.pid !== selStd) bozzaStd = { pid: selStd, g: JSON.parse(JSON.stringify(STD[selStd] || {})) };
+  if(!bozzaStd || bozzaStd.pid !== selStd || bozzaStd.fonte !== fonte) bozzaStd = { fonte, pid: selStd, g: JSON.parse(JSON.stringify(settDi(fonte, selStd) || {})) };
   const tot = GIORNI.reduce((a, k) => a + oreT(bozzaStd.g[k]), 0), nome = nomeDi(selStd);
-  return `<div class="pchips">${pp.map(p => `<button type="button" class="pchip" data-sp="${esc(p.id)}" aria-pressed="${p.id === selStd}">${esc(p.nome.split(' ')[0])}${STD[p.id] ? '' : ' ·'}</button>`).join('')}</div>
+  return `<div class="pchips">${pp.map(p => `<button type="button" class="pchip" data-sp="${esc(p.id)}" aria-pressed="${p.id === selStd}">${esc(p.nome.split(' ')[0])}${!std || STD[p.id] ? '' : ' ·'}</button>`).join('')}</div>
     <div class="sec"><span>${esc(nome)}</span><span class="num" style="font-size:.95rem;color:var(--muted)">${hm(tot)} h a settimana</span></div>
-    <div id="stdBox">${GIORNI.map(k => { const r = bozzaStd.g[k] || {}, rip = r.s === 'R', o = oreT(r);
-      return `<div class="pers" data-g="${k}"><div class="ph"><span class="${k === 0 ? 'domt' : ''}">${NOMI_G[k]}</span><span class="o">${o ? hm(o) + ' h' : rip ? 'Riposo' : ''}</span></div>
-        ${chipsLR(rip, 'data-gs')}${rip ? '' : turnoHtml(r, 'Mattina', 'me', 'mu') + turnoHtml(r, 'Pomeriggio', 'pe', 'pu')}</div>`; }).join('')}</div>
-    <div class="stdbar"><select id="stdDa" aria-label="Copia gli orari da un altro dipendente"><option value="">Copia da…</option>${pp.filter(p => p.id !== selStd && STD[p.id]).map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>
-      <button class="btn" type="button" id="stdSalva">Salva orari di ${esc(nome.split(' ')[0])}</button></div>
-    <p class="hint">Gli orari standard si ripetono ogni settimana e tutti li vedono nella scheda Turni. Per un giorno diverso dal solito usa Modifiche (o "Cambia" dal giorno in Turni).</p>`;
+    <div id="stdBox">${GIORNI.map(k => { const r = bozzaStd.g[k] || {}, o = oreT(r);
+      return `<div class="pers" data-g="${k}"><div class="ph"><span class="${k === 0 ? 'domt' : ''}">${NOMI_G[k]}</span><span class="o">${o ? hm(o) + ' h' : assente(r) ? TIPI[r.s].nome : ''}</span></div>
+        ${chipsT(r.s, 'data-gs', !std)}${assente(r) ? '' : turnoHtml(r, 'Mattina', 'me', 'mu') + turnoHtml(r, 'Pomeriggio', 'pe', 'pu')}</div>`; }).join('')}</div>
+    <div class="stdbar"><select id="stdDa" aria-label="Copia gli orari da un altro dipendente"><option value="">Copia da…</option>${pp.filter(p => p.id !== selStd && settDi(fonte, p.id)).map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select>
+      <button class="btn" type="button" id="stdSalva">Salva orari di ${esc(nome.split(' ')[0])}</button></div>`;
+}
+function vStd(){
+  return editoreSett('std') + '<p class="hint">Gli orari standard si ripetono ogni settimana e tutti li vedono nella scheda Turni. Per un giorno diverso dal solito usa Modifiche (o "Cambia" dal giorno in Turni); per un periodo (es. ferie di qualcuno) usa Orari temporanei.</p>';
 }
 function legaStd(){
   const V = $('view');
@@ -929,7 +943,7 @@ function legaStd(){
   const box = $('stdBox'); if(!box) return;
   box.onclick = e => {
     const p = e.target.closest('[data-g]'); if(!p) return; const g = bozzaStd.g[p.dataset.g] = { ...(bozzaStd.g[p.dataset.g] || {}) };
-    const c = e.target.closest('[data-gs]'); if(c){ if(c.dataset.gs === 'R') bozzaStd.g[p.dataset.g] = { s: 'R' }; else delete g.s; render(); return; }
+    const c = e.target.closest('[data-gs]'); if(c){ if(c.dataset.gs) bozzaStd.g[p.dataset.g] = { s: c.dataset.gs }; else delete g.s; render(); return; }
     const x = e.target.closest('[data-clr]'); if(x){ x.dataset.clr.split(',').forEach(k => delete g[k]); render(); }
   };
   box.onchange = e => {
@@ -938,12 +952,143 @@ function legaStd(){
     if(el.value) g[el.dataset.f] = el.value; else delete g[el.dataset.f];
     render();
   };
-  $('stdDa').onchange = e => { const da = e.target.value; if(!da) return; bozzaStd.g = JSON.parse(JSON.stringify(STD[da] || {})); toast('Copiati gli orari di ' + nomeDi(da) + ': controlla e salva'); render(); };
+  $('stdDa').onchange = e => { const da = e.target.value; if(!da) return; bozzaStd.g = JSON.parse(JSON.stringify(settDi(bozzaStd.fonte, da) || {})); toast('Copiati gli orari di ' + nomeDi(da) + ': controlla e salva'); render(); };
   $('stdSalva').onclick = async () => {
     const k = GIORNI.find(g => incompleto(bozzaStd.g[g])); if(k != null) return toast('Manca un orario di ' + NOMI_G[k].toLowerCase() + ' (entrata o uscita)');
-    try{ await backend.saveStd(selStd, pulisciStd(bozzaStd.g)); bozzaStd = null; toast('Orari standard salvati'); render(); }
-    catch(err){ toast('Non salvato: ' + err.message); }
+    const { fonte, pid } = bozzaStd, g = pulisciStd(bozzaStd.g);
+    try{
+      if(fonte === 'std') await backend.saveStd(pid, g);
+      else { const id = fonte.slice(4), c = copInfo(id); await backend.saveCop(id, { nome: c.nome, assente: c.assente || null, g: { ...copG(id), [pid]: g } }); }
+      bozzaStd = null; toast('Orari salvati'); render();
+    }catch(err){ toast('Non salvato: ' + err.message); }
   };
+}
+
+/* ---------- Orari temporanei (solo titolari) ----------
+   Coperture = orari predefiniti per quando qualcuno manca, es. "Ferie Adele": una settimana tipo per ogni dipendente.
+   Per ogni dipendente c'è sempre "Ferie <nome>": finché non la salvate vale come gli orari standard, con lui/lei in ferie.
+   COP: { id: { nome, assente, g: { idPersona: settimana } } }
+   Prepara un periodo: scegli la copertura e le date → bozza dei turni (TMP, resta su questo dispositivo) → tocchi i giorni da cambiare
+   → "Aggiorna i turni" scrive le differenze dagli orari standard come Modifiche, che tutti vedono nella scheda Turni. */
+let COP = {}, tmpVista = 'periodo', selCop = null;
+const KEY_TMP = DEMO ? 'orari-tmp-prova' : 'orari-tmp';
+let TMP = (() => { try{ return JSON.parse(lsGet(KEY_TMP) || 'null'); }catch(e){ return null; } })();
+const salvaTmp = () => { if(TMP) lsSet(KEY_TMP, JSON.stringify(TMP)); else try{ localStorage.removeItem(KEY_TMP); }catch(e){} };
+function coperture(){
+  const l = attivi().map(p => { const id = 'ferie-' + p.id; return { id, nome: COP[id]?.nome || 'Ferie ' + p.nome.split(' ')[0], assente: p.id, salvata: !!COP[id] }; });
+  Object.entries(COP).filter(([id]) => !id.startsWith('ferie-')).forEach(([id, c]) => l.push({ id, nome: c.nome, assente: c.assente || null, salvata: true }));
+  return l;
+}
+const copInfo = id => coperture().find(c => c.id === id) || { id, nome: COP[id]?.nome || id, assente: COP[id]?.assente || null };
+// Settimana di ognuno in una copertura: quella salvata, oppure gli orari standard (chi è assente in ferie tutta la settimana).
+function copG(id){
+  if(COP[id]?.g) return COP[id].g;
+  const ass = copInfo(id).assente, g = {};
+  attivi().forEach(p => g[p.id] = p.id === ass ? Object.fromEntries(GIORNI.map(k => [k, { s: 'F' }])) : JSON.parse(JSON.stringify(STD[p.id] || {})));
+  return g;
+}
+const giorniTra = (dal, al) => { const l = []; for(let d = dal; d <= al && l.length < 400; d = shiftDay(d, 1)) l.push(d); return l; };
+const diverso = (d, pid) => JSON.stringify(pulisciT(TMP.g[d]?.[pid] || {})) !== JSON.stringify(pulisciT(STD[pid]?.[parse(d).getDay()] || {}));
+
+function vTmp(){
+  const cc = coperture();
+  if(!cc.some(c => c.id === selCop)) selCop = cc[0]?.id;
+  const opz = sel => cc.map(c => `<option value="${esc(c.id)}" ${c.id === sel ? 'selected' : ''}>${esc(c.nome)}${c.salvata ? '' : ' (come gli standard)'}</option>`).join('');
+  let h = `<div class="pchips"><button type="button" class="pchip" data-tv="periodo" aria-pressed="${tmpVista === 'periodo'}">Prepara un periodo</button><button type="button" class="pchip" data-tv="cop" aria-pressed="${tmpVista === 'cop'}">Orari di copertura</button></div>`;
+  if(!cc.length) return h + '<div class="empty">Nessun dipendente: aggiungili nella scheda Dipendenti.</div>';
+  if(tmpVista === 'cop'){
+    return h + `<div class="stdbar"><select id="copSel" aria-label="Copertura">${opz(selCop)}</select><button class="btn ghost" type="button" id="copNuova">+ Nuova</button></div>`
+      + editoreSett('cop:' + selCop)
+      + '<p class="hint">Qui decidete gli orari predefiniti di ogni copertura: per ogni dipendente la settimana da fare quando manca qualcuno. Si usano in "Prepara un periodo". Una copertura non ancora salvata parte dagli orari standard, con chi è assente in ferie.</p>';
+  }
+  const oggi = TODAY(), copSel = TMP?.cop || selCop;
+  h += `<div class="card" style="margin-bottom:14px"><label class="fld">Copertura<select id="tmpCop">${opz(copSel)}</select></label>
+    <div style="display:flex;gap:8px"><label class="fld" style="flex:1">Dal<input type="date" id="tmpDal" value="${TMP?.dal || oggi}"></label><label class="fld" style="flex:1">Al<input type="date" id="tmpAl" value="${TMP?.al || shiftDay(oggi, 6)}"></label></div>
+    <button class="btn" type="button" id="tmpPrepara" style="width:100%">${TMP ? 'Prepara di nuovo' : 'Prepara i turni'}</button></div>`;
+  if(!TMP) return h + '<p class="hint">Scegli la copertura (es. Ferie Adele) e il periodo: il calendario si riempie con i suoi orari. Tocca un giorno per cambiarlo; alla fine premi "Aggiorna i turni" e i turni di tutti si aggiornano.</p>';
+  const gg = giorniTra(TMP.dal, TMP.al), cambi = gg.reduce((a, d) => a + attivi().filter(p => diverso(d, p.id)).length, 0);
+  const cella = d => `<span class="bs">${attivi().map(p => { const r = TMP.g[d]?.[p.id], k = tipoT(r);
+    if(!k || k === 'R') return '';
+    return `<i class="b ${diverso(d, p.id) ? 'mod' : ''}" style="background:${TIPI[k].col}" title="${esc(p.nome)}: ${esc(testoT(r))}">${esc(sigla(p.nome))}</i>`; }).join('')}</span>`;
+  h += `<div class="banner" style="background:var(--soft);color:var(--fg)"><b>Bozza: ${esc(TMP.nome)}</b>, dal ${esc(fLong.format(parse(TMP.dal)))} al ${esc(fLong.format(parse(TMP.al)))}. Non è ancora nei Turni: tocca i giorni da cambiare, poi "Aggiorna i turni".</div>`;
+  for(let m = TMP.dal.slice(0, 7); m <= TMP.al.slice(0, 7); m = shiftMonth(m, 1))
+    h += `<div class="sec">${esc(cap(fMonth.format(parse(m + '-01'))))}</div>` + griglia(m, cella, 'data-xday', d => d < TMP.dal || d > TMP.al);
+  h += `<div class="legend"><span><i class="dot" style="outline:2px dashed var(--fg);outline-offset:-1px"></i>Diverso dagli orari standard</span></div>
+    <div class="stdbar" style="position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn ghost" type="button" id="tmpAnnulla">Annulla bozza</button>
+    <button class="btn" type="button" id="tmpAggiorna">Aggiorna i turni (${gg.length} ${gg.length === 1 ? 'giorno' : 'giorni'}, ${cambi} ${cambi === 1 ? 'cambio' : 'cambi'})</button></div>`;
+  return h;
+}
+function legaTmp(){
+  const V = $('view');
+  V.querySelectorAll('[data-tv]').forEach(b => b.onclick = () => { tmpVista = b.dataset.tv; bozzaStd = null; render(); });
+  if(tmpVista === 'cop'){
+    $('copSel').onchange = e => { if(stdCambiato() && !confirm('Gli orari non salvati si perdono. Continuare?')) { e.target.value = selCop; return; } selCop = e.target.value; bozzaStd = null; render(); };
+    $('copNuova').onclick = async () => {
+      const nome = (prompt('Nome della nuova copertura (es. Ferie Adele e Alice)') || '').trim(); if(!nome) return;
+      const id = 'c-' + (slug(nome) || 'copertura') + '-' + Math.random().toString(36).slice(2, 5), g = {};
+      attivi().forEach(p => g[p.id] = JSON.parse(JSON.stringify(STD[p.id] || {})));
+      try{ await backend.saveCop(id, { nome, assente: null, g }); selCop = id; bozzaStd = null; toast('Creata: ora metti gli orari di ognuno'); render(); }
+      catch(err){ toast('Non salvato: ' + err.message); }
+    };
+    return legaStd();
+  }
+  $('tmpPrepara').onclick = () => {
+    const cop = $('tmpCop').value, dal = $('tmpDal').value, al = $('tmpAl').value;
+    if(!dal || !al || al < dal) return toast('Controlla le date: "Al" deve venire dopo "Dal"');
+    const gg = giorniTra(dal, al); if(gg.length > 62) return toast('Al massimo due mesi alla volta');
+    if(TMP && !confirm('Rifare la bozza? I cambi fatti ai giorni si perdono.')) return;
+    const sett = copG(cop), g = {};
+    gg.forEach(d => { g[d] = {}; attivi().forEach(p => { const c = pulisciT(sett[p.id]?.[parse(d).getDay()] || {}); if(c) g[d][p.id] = c; }); });
+    TMP = { cop, nome: copInfo(cop).nome, dal, al, g }; salvaTmp(); render();
+  };
+  $('tmpCop').onchange = e => { selCop = e.target.value; };
+  V.querySelectorAll('[data-xday]').forEach(el => el.onclick = () => { tMode = 'tmp'; tAperto = el.dataset.xday; disegnaTurni(); $('dlgT').showModal(); });
+  $('tmpAnnulla')?.addEventListener('click', () => { if(!confirm('Buttare via la bozza? I Turni non cambiano.')) return; TMP = null; salvaTmp(); render(); });
+  $('tmpAggiorna')?.addEventListener('click', aggiornaTurni);
+}
+// Giorno della bozza: per ognuno Lavora / Riposo / Ferie e gli orari.
+function disegnaTmpGiorno(){
+  const d = tAperto, fs = festa(d);
+  $('tTitle').innerHTML = esc(fLong.format(parse(d))) + `<small style="color:var(--muted)">${fs ? esc(fs) + ' · ' : domenica(d) ? 'Domenica · ' : ''}bozza ${esc(TMP.nome)}</small>`;
+  $('tBody').innerHTML = attivi().map(p => { const r = TMP.g[d]?.[p.id] || {}, o = oreT(r), std = STD[p.id]?.[parse(d).getDay()];
+    return `<div class="pers" data-pid="${esc(p.id)}"><div class="ph"><span>${esc(p.nome)}</span><span class="o">${o ? hm(o) + ' h' : ''}</span></div>
+      ${chipsT(r.s, 'data-xs', true)}${assente(r) ? '' : turnoHtml(r, 'Mattina', 'me', 'mu') + turnoHtml(r, 'Pomeriggio', 'pe', 'pu')}
+      <p class="hint" style="margin:6px 2px 0">Di solito: ${esc(std ? testoT(std) : 'non previsto')}</p>${incompleto(r) ? '<div class="err">Manca un orario (entrata o uscita)</div>' : ''}</div>`; }).join('')
+    + '<p class="hint">I cambi restano nella bozza (su questo dispositivo) finché non premi "Aggiorna i turni".</p>';
+}
+const tmpRec = el => { const pid = el.closest('[data-pid]').dataset.pid, g = TMP.g[tAperto] ||= {}; return [g, pid, g[pid] = { ...(g[pid] || {}) }]; };
+$('tBody').addEventListener('click', e => {
+  if(tMode !== 'tmp') return;
+  const c = e.target.closest('[data-xs]');
+  if(c){ const [g, pid] = tmpRec(c); g[pid] = c.dataset.xs ? { s: c.dataset.xs } : {}; salvaTmp(); disegnaTmpGiorno(); return; }
+  const x = e.target.closest('[data-clr]');
+  if(x){ const [, , r] = tmpRec(x); x.dataset.clr.split(',').forEach(k => delete r[k]); salvaTmp(); disegnaTmpGiorno(); }
+});
+$('tBody').addEventListener('change', e => {
+  if(tMode !== 'tmp') return;
+  const el = e.target.closest('[data-f]'); if(!el) return;
+  const [, , r] = tmpRec(el); delete r.s;
+  if(el.value) r[el.dataset.f] = el.value; else delete r[el.dataset.f];
+  salvaTmp(); disegnaTmpGiorno();
+});
+// "Aggiorna i turni": per ogni giorno e persona, se la bozza è diversa dall'orario standard diventa una Modifica, altrimenti la modifica (se c'era) si toglie.
+async function aggiornaTurni(){
+  const gg = giorniTra(TMP.dal, TMP.al), set = [], del = [];
+  for(const d of gg) for(const p of attivi()){
+    const r = TMP.g[d]?.[p.id] || {};
+    if(incompleto(r)) return toast(`Manca un orario di ${p.nome.split(' ')[0]} il ${fLong.format(parse(d))}`);
+    const id = d + '_' + p.id;
+    if(!diverso(d, p.id)){ if(MOD[id]) del.push(id); continue; }
+    const c = pulisciT(r) || { s: 'R' };
+    set.push([id, { data: d, pid: p.id, ...c, n: c.s === 'F' ? 'Ferie' : TMP.nome }]);
+  }
+  if(!confirm(`Aggiornare i turni dal ${fLong.format(parse(TMP.dal))} al ${fLong.format(parse(TMP.al))}?\n${set.length} orari diversi dal solito. Le modifiche già segnate in quei giorni vengono sostituite.`)) return;
+  try{
+    await backend.batchMod(set, del);
+    toast(`Turni aggiornati: ${set.length} ${set.length === 1 ? 'cambio' : 'cambi'}`);
+    cur = TMP.dal.slice(0, 7); cy = +cur.slice(0, 4); lvl = 'm';
+    TMP = null; salvaTmp(); tab = 'turni'; sessionStorage.setItem('orari-tab', tab); render();
+  }catch(err){ toast('Non aggiornato: ' + err.message); }
 }
 
 /* ---------- Modifiche: orari diversi dal solito per un giorno (le scrivono i titolari, le vedono tutti) ---------- */
@@ -981,14 +1126,14 @@ function caricaMod(){
   disegnaMod();
 }
 function disegnaMod(){
-  const r = mBozza, rip = r.s === 'R';
-  $('mBox').innerHTML = chipsLR(rip, 'data-ms') + (rip ? '' : turnoHtml(r, 'Mattina', 'me', 'mu') + turnoHtml(r, 'Pomeriggio', 'pe', 'pu'))
+  const r = mBozza;
+  $('mBox').innerHTML = chipsT(r.s, 'data-ms', true) + (assente(r) ? '' : turnoHtml(r, 'Mattina', 'me', 'mu') + turnoHtml(r, 'Pomeriggio', 'pe', 'pu'))
     + `<input class="nota" data-f="n" value="${esc(r.n || '')}" placeholder="Motivo (lo vedono i dipendenti), es. cambio con Alice">`;
 }
 $('mData').onchange = caricaMod;
 $('mPers').onchange = caricaMod;
 $('mBox').addEventListener('click', e => {
-  const c = e.target.closest('[data-ms]'); if(c){ if(c.dataset.ms === 'R') mBozza = { s: 'R', ...(mBozza.n ? { n: mBozza.n } : {}) }; else delete mBozza.s; disegnaMod(); return; }
+  const c = e.target.closest('[data-ms]'); if(c){ if(c.dataset.ms) mBozza = { s: c.dataset.ms, ...(mBozza.n ? { n: mBozza.n } : {}) }; else delete mBozza.s; disegnaMod(); return; }
   const x = e.target.closest('[data-clr]'); if(x){ x.dataset.clr.split(',').forEach(k => delete mBozza[k]); disegnaMod(); }
 });
 $('mBox').addEventListener('change', e => { const el = e.target.closest('[data-f]'); if(!el) return; const v = el.value.trim(); if(v) mBozza[el.dataset.f] = v; else delete mBozza[el.dataset.f]; });
@@ -1045,7 +1190,7 @@ function startDemo(){
   const KEY = 'orari-prova';
   let dati = null; try{ dati = JSON.parse(lsGet(KEY) || 'null'); }catch(e){}
   const turni = [['07:00', '13:00', '', ''], ['', '', '15:00', '21:00'], ['07:30', '12:30', '17:00', '20:30'], ['06:30', '14:00', '', ''], ['', '', '14:00', '20:00']];
-  if(dati){ G = dati.G; PERS = dati.P; STD = dati.STD || {}; MOD = dati.MOD || {}; }
+  if(dati){ G = dati.G; PERS = dati.P; STD = dati.STD || {}; MOD = dati.MOD || {}; COP = dati.COP || {}; }
   else {
     PERS = INIZIALI.map((nome, i) => ({ id: slug(nome), nome, attivo: true, ordine: i + 1 }));
     G = {};
@@ -1074,7 +1219,7 @@ function startDemo(){
     MOD[d2 + '_' + p1] = { data: d2, pid: p1, pe: '16:00', pu: '22:00', n: 'Serata' };
   }
   if(new URLSearchParams(location.search).has('dip')){ ruolo = 'dip'; mioPid = PERS[0].id; }
-  const store = () => lsSet(KEY, JSON.stringify({ G, P: PERS, STD, MOD }));
+  const store = () => lsSet(KEY, JSON.stringify({ G, P: PERS, STD, MOD, COP }));
   store();
   backend = {
     save: async (d, r) => { G = { ...G, [d]: { r } }; store(); render(); },
@@ -1084,7 +1229,9 @@ function startDemo(){
     saveStd: async (pid, g) => { STD = { ...STD, [pid]: g }; store(); render(); },
     saveMod: async (id, m) => { MOD = { ...MOD, [id]: m }; store(); render(); },
     removeMod: async id => { const c = { ...MOD }; delete c[id]; MOD = c; store(); render(); },
-    logout: async () => { try{ localStorage.removeItem(KEY); }catch(e){} location.href = location.pathname; },
+    batchMod: async (set, del) => { const c = { ...MOD }; set.forEach(([id, m]) => c[id] = m); del.forEach(id => delete c[id]); MOD = c; store(); render(); },
+    saveCop: async (id, o) => { COP = { ...COP, [id]: o }; store(); render(); },
+    logout: async () => { try{ localStorage.removeItem(KEY); localStorage.removeItem(KEY_TMP); }catch(e){} location.href = location.pathname; },
   };
   $('notice').innerHTML = `<div class="banner">Simulazione${ruolo === 'dip' ? ' (vista di un dipendente)' : ''}: orari inventati, solo in questo browser, il database vero non viene toccato. "Esci" dal menu in alto a destra chiude la simulazione.</div>`;
   gate(null);
@@ -1108,7 +1255,7 @@ async function startFirebase(){
     const app = initializeApp(firebaseConfig);
     const auth = A.getAuth(app);
     const db = S.initializeFirestore(app, { localCache: S.persistentLocalCache() });
-    const col = S.collection(db, 'orari_giorni'), colP = S.collection(db, 'orari_persone'), colM = S.collection(db, 'orari_modifiche'), colS = S.collection(db, 'orari_staff');
+    const col = S.collection(db, 'orari_giorni'), colP = S.collection(db, 'orari_persone'), colM = S.collection(db, 'orari_modifiche'), colS = S.collection(db, 'orari_staff'), colC = S.collection(db, 'orari_coperture');
     const docStd = S.doc(db, 'orari_standard', 'settimana');
     const nice = e => new Error(e && e.code === 'permission-denied' ? 'permesso negato' : (e && e.message) || 'controlla la connessione');
     const run = async p => { try{ return await p; }catch(e){ throw nice(e); } };
@@ -1136,6 +1283,12 @@ async function startFirebase(){
       saveStd: async (pid, g) => { await run(S.setDoc(docStd, { aggiornato: S.serverTimestamp() }, { merge: true })); return run(S.updateDoc(docStd, new S.FieldPath('p', pid), g)); },
       saveMod: (id, m) => run(S.setDoc(S.doc(colM, id), { ...m, aggiornato: S.serverTimestamp(), da: auth.currentUser.email })),
       removeMod: id => run(S.deleteDoc(S.doc(colM, id))),
+      // Tante modifiche insieme (Orari temporanei → Aggiorna i turni), a blocchi di 400.
+      batchMod: async (set, del) => {
+        const ops = [...set.map(([id, m]) => b => b.set(S.doc(colM, id), { ...m, aggiornato: S.serverTimestamp(), da: auth.currentUser.email })), ...del.map(id => b => b.delete(S.doc(colM, id)))];
+        for(let i = 0; i < ops.length; i += 400){ const b = S.writeBatch(db); ops.slice(i, i + 400).forEach(op => op(b)); await run(b.commit()); }
+      },
+      saveCop: (id, o) => run(S.setDoc(S.doc(colC, id), { ...o, aggiornato: S.serverTimestamp() })),
       logout: () => A.signOut(auth),
     };
     const login = async () => {
@@ -1157,7 +1310,7 @@ async function startFirebase(){
     A.onAuthStateChanged(auth, user => {
       unsubs.forEach(u => u()); unsubs = [];
       for(const d of ['dlg', 'dlgT', 'dlgM']) if($(d).open) $(d).close();
-      if(!user){ me = null; G = {}; PERS = []; STD = {}; MOD = {}; gate('login'); return; }
+      if(!user){ me = null; G = {}; PERS = []; STD = {}; MOD = {}; COP = {}; gate('login'); return; }
       gate('loading', 'Carico gli orari…');
       const errore = err => {
         if(err?.code === 'permission-denied') gate('denied', user.email);
@@ -1192,13 +1345,14 @@ async function startFirebase(){
           }
           await allinea(colM, 'modifiche');
         }catch(err){ if(err?.code === 'permission-denied') return errore(err); }
-        const pronti = { p: false, s: false, m: false, g: !tit() };
+        const pronti = { p: false, s: false, m: false, g: !tit(), c: !tit() };
         const via = k => { pronti[k] = true; if(me) return render(); if(Object.values(pronti).every(Boolean)){ gate(null); signedIn({ email: user.email, nome: user.displayName }); } };
         unsubs.push(S.onSnapshot(colP, q => { PERS = q.docs.map(d => ({ id: d.id, ...d.data() })); if(tit()) syncStaff(); via('p'); }, errore));
         unsubs.push(S.onSnapshot(docStd, d => { STD = d.data()?.p || {}; via('s'); }, errore));
         unsubs.push(S.onSnapshot(S.query(colM, S.where(S.documentId(), '>=', daG)), () => {}, errore));
         unsubs.push(S.onSnapshot(colM, { source: 'cache' }, q => { MOD = Object.fromEntries(q.docs.map(d => [d.id, d.data()])); if($('dlgT').open) disegnaTurni(); via('m'); }, () => {}));
         if(tit()){
+          unsubs.push(S.onSnapshot(colC, q => { COP = Object.fromEntries(q.docs.map(d => [d.id, d.data()])); via('c'); }, errore));
           unsubs.push(S.onSnapshot(S.query(col, S.where(S.documentId(), '>=', daG)), () => {}, errore));
           unsubs.push(S.onSnapshot(col, { source: 'cache' }, q => { G = Object.fromEntries(q.docs.map(d => [d.id, d.data()])); via('g'); }, () => {}));
         }
